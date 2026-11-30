@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Gfx, QUALITIES } from './gfx.js';
 import { PAL, usePalette } from './palette.js';
 import { loadManifest, loadHero, heroes, fpLook, heroEye, heroRim } from './hero.js';
-import { setWarmer } from './models.js';
+import { setWarmer, modelsBusy } from './models.js';
 import { setEnvLight } from './env.js';
 import { World, drawMinimap } from './world.js';
 import { Character } from './character.js';
@@ -1317,6 +1317,9 @@ class Game {
           if (seen()) {
             this.camera.aspect = this.gfx.w / this.gfx.h;
             this.camera.updateProjectionMatrix();
+            // Замер — когда загрузка улеглась: пока модели разбираются, а их текстуры уходят видеокарте, кадры идут
+            // вдвое-втрое дольше (на Apple M4 «среднее» намеряло 21,6 мс вместо 8) — и подбор занижал качество.
+            for (let i = 0; i < 60 && (modelsBusy() > 0 || this.gfx.warmQ.length > 0); i++) await wait(100);
             await this.calibrate();
           } else {
             const a = settings.autoQ;
@@ -1352,6 +1355,9 @@ class Game {
     this.booting = false;
     this.prepared = true;
     this.gfx.warmFast = false;
+    // картинки зверей — заранее и по одной: карточка трофея и журнал откроются уже с ними. Только после подбора
+    // качества: их рисует второй холст на той же видеокарте, и замер кадров от этого завышался.
+    ANIMALS.forEach((a, i) => setTimeout(() => animalIcon(a.id), 1500 + i * 700));
     say(1);
     if (el) {
       el.classList.add('gone');
@@ -1375,8 +1381,6 @@ class Game {
     } catch (e) {
       /* значки нарисуются при входе в долину */
     }
-    // картинки зверей — заранее и по одной: карточка трофея и журнал откроются уже с ними
-    ANIMALS.forEach((a, i) => setTimeout(() => animalIcon(a.id), 5200 + i * 700));
   }
   /**
    * Первый показ — за заставкой: один кадр рисуем так, чтобы в него попало всё, что есть в сцене (без отсечения

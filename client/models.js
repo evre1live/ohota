@@ -143,8 +143,14 @@ export function loadModel(id) {
   });
   pending.set(id, p);
   p.catch(() => pending.delete(id));
+  busy++;
+  const idle = () => busy--;
+  p.then(idle, idle);
   return p;
 }
+let busy = 0;
+/** Сколько моделей сейчас загружается и разбирается: пока идёт загрузка, кадры дороже обычного (подбор качества ждёт). */
+export const modelsBusy = () => busy;
 
 const lods = new Map();
 /** Дальняя (грубая) копия модели локации: вместо текстуры — цвет вершин. */
