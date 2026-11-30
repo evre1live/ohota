@@ -1,0 +1,30 @@
+# Инфраструктура игры на Render: сервер и база данных.
+# Строку подключения к базе Render подставляет серверу сам (fromDatabase) — её нет ни в коде, ни в настройках вручную.
+# База нужна для сохранений игроков и для того, чтобы отряды переживали перезапуск сервера. Без неё игра тоже работает:
+# сохранения остаются в браузере.
+databases:
+  - name: ohota-db
+    plan: basic-256mb
+    region: frankfurt
+    postgresMajorVersion: "18"
+    diskSizeGB: 1
+    databaseName: ohota
+    user: ohota
+
+services:
+  - type: web
+    name: ohota
+    runtime: node
+    # Starter: сервер не засыпает без посетителей (на бесплатном тарифе — через 15 минут, и первый вход потом ждёт до минуты)
+    plan: starter
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    # node напрямую, без npm: сигнал остановки при выкладке доходит до сервера, и он успевает записать комнаты в базу
+    startCommand: node server/index.js
+    # новая версия получает посетителей, только когда уже отвечает
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ohota-db
+          property: connectionString

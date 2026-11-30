@@ -1,0 +1,596 @@
+{
+ "about": "Модели из бесплатных наборов для локации (tools/kit.js). Все наборы — Quaternius, лицензия CC0. Сырые файлы — art/kit/raw/ (вне репозитория).",
+ "sources": {
+  "q": "Stylized Nature MegaKit [Standard], https://quaternius.com/packs/stylizednaturemegakit.html — копия: github.com/series-ai/jam-ready-assets, quaternius-stylized-nature/3D/nature",
+  "usn": "Ultimate Stylized Nature Pack (May 2022), https://quaternius.com/packs/ultimatestylizednature.html — копия: github.com/walterpalladino/urp-shaders, Assets/Quaternius Assets/Ultimate Stylized Nature - May 2022",
+  "pk": "Pirate Kit (Nov 2023), https://quaternius.com/packs/piratekit.html — копия: github.com/castle-engine/conference-dev-days-summer-2024, data/pirates/glTF",
+  "fp": "Fantasy Props MegaKit [Standard], https://quaternius.com/packs/fantasypropsmegakit.html — копия: github.com/series-ai/jam-ready-assets, quaternius-fantasy-props/3D/fantasy/glTF",
+  "mv": "Medieval Village MegaKit [Standard], https://quaternius.com/packs/medievalvillagemegakit.html — копия: github.com/technoiris1/echoes-of-silence, assets/village kit",
+  "an": "Ultimate Animated Animal Pack (Jul 2021), https://quaternius.com/packs/ultimateanimatedanimals.html — копия: github.com/series-ai/jam-ready-assets, quaternius-animated-animals/3D/characters"
+ },
+ "roots": {
+  "q": "q/quaternius-stylized-nature/3D/nature",
+  "usn": "usn/glTF",
+  "usnTex": "usn/Textures",
+  "pk": "pirate/glTF",
+  "fp": "q/quaternius-fantasy-props/3D/fantasy/glTF",
+  "mv": "village",
+  "an": "q/quaternius-animated-animals/3D/characters"
+ },
+ "tex": 512,
+ "packs": {
+  "ridge": [
+   {
+    "id": "kit-spruce1",
+    "src": "q:Pine_1",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3
+   },
+   {
+    "id": "kit-spruce3",
+    "src": "q:Pine_3",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3
+   },
+   {
+    "id": "kit-spruce4",
+    "src": "q:Pine_4",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3
+   },
+   {
+    "id": "kit-larch1",
+    "src": "q:Pine_2",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3,
+    "mats": {
+     "Leaves_Pine": {
+      "tex": "q:Leaf_Pine.png",
+      "color": "#f0b02a"
+     }
+    }
+   },
+   {
+    "id": "kit-larch2",
+    "src": "q:Pine_4",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3,
+    "mats": {
+     "Leaves_Pine": {
+      "tex": "q:Leaf_Pine.png",
+      "color": "#e8961f"
+     }
+    }
+   },
+   {
+    "id": "kit-birch1",
+    "src": "usn:BirchTree_1",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.24,
+    "texDir": "usnTex:.",
+    "mats": {
+     "BirchTree_Leaves": {
+      "color": "#f7c12c"
+     }
+    }
+   },
+   {
+    "id": "kit-birch4",
+    "src": "usn:BirchTree_4",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.24,
+    "texDir": "usnTex:.",
+    "mats": {
+     "BirchTree_Leaves": {
+      "color": "#f0b62a"
+     }
+    }
+   },
+   {
+    "id": "kit-aspen1",
+    "src": "q:CommonTree_1",
+    "tris": 1000,
+    "lod": 70,
+    "lodLeaves": 0.24,
+    "mats": {
+     "Leaves_NormalTree": {
+      "tex": "q:Leaves_NormalTree.png",
+      "color": "#f59a1c"
+     }
+    }
+   },
+   {
+    "id": "kit-aspen2",
+    "src": "q:CommonTree_3",
+    "tris": 1000,
+    "lod": 70,
+    "lodLeaves": 0.24,
+    "mats": {
+     "Leaves_NormalTree": {
+      "tex": "q:Leaves_NormalTree.png",
+      "color": "#ea6a1c"
+     }
+    }
+   },
+   {
+    "id": "kit-aspen3",
+    "src": "q:CommonTree_5",
+    "tris": 1000,
+    "lod": 70,
+    "lodLeaves": 0.24,
+    "mats": {
+     "Leaves_NormalTree": {
+      "tex": "q:Leaves_NormalTree.png",
+      "color": "#fbc02d"
+     }
+    }
+   },
+   {
+    "id": "kit-maple1",
+    "src": "usn:MapleTree_1",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.24,
+    "texDir": "usnTex:.",
+    "mats": {
+     "MapleTree_Leaves": {
+      "tex": "usnTex:MapleTree_Leaves_BW.png",
+      "color": "#d9432a",
+      "cut": true
+     }
+    }
+   },
+   {
+    "id": "kit-rowan",
+    "src": "q:Bush_Common",
+    "mats": {
+     "Leaves_TwistedTree": {
+      "tex": "q:Leaves_TwistedTree.png",
+      "color": "#d94f2a"
+     }
+    },
+    "lod": 200,
+    "lodLeaves": 0.4
+   },
+   {
+    "id": "kit-bushy",
+    "src": "q:Bush_Common",
+    "mats": {
+     "Leaves_TwistedTree": {
+      "tex": "q:Leaves_TwistedTree.png",
+      "color": "#e9b535"
+     }
+    },
+    "lod": 200,
+    "lodLeaves": 0.4
+   },
+   {
+    "id": "kit-bushg",
+    "src": "q:Bush_Common",
+    "mats": {
+     "Leaves_TwistedTree": {
+      "tex": "q:Leaves_TwistedTree.png",
+      "color": "#7d9c3e"
+     }
+    },
+    "lod": 200,
+    "lodLeaves": 0.4
+   },
+   {
+    "id": "kit-fern",
+    "src": "q:Fern_1",
+    "vc": [
+     0.55,
+     1.0
+    ]
+   },
+   {
+    "id": "kit-lupine",
+    "src": "q:Flower_4_Group",
+    "vc": [
+     0.6,
+     1.0
+    ],
+    "mats": {
+     "Flowers": {
+      "grey": true,
+      "color": "#9368f5"
+     }
+    }
+   },
+   {
+    "id": "kit-lupinep",
+    "src": "q:Flower_4_Group",
+    "vc": [
+     0.6,
+     1.0
+    ],
+    "mats": {
+     "Flowers": {
+      "grey": true,
+      "color": "#e879c8"
+     }
+    }
+   },
+   {
+    "id": "kit-daisy",
+    "src": "q:Flower_3_Group",
+    "vc": [
+     0.6,
+     1.0
+    ],
+    "mats": {
+     "Flowers": {
+      "grey": true,
+      "color": "#ffffff"
+     }
+    }
+   },
+   {
+    "id": "kit-yarrow",
+    "src": "q:Flower_3_Group",
+    "vc": [
+     0.6,
+     1.0
+    ],
+    "mats": {
+     "Flowers": {
+      "grey": true,
+      "color": "#ffcf33"
+     }
+    }
+   },
+   {
+    "id": "kit-reed",
+    "src": "q:Grass_Wispy_Tall",
+    "vc": [
+     0.6,
+     1.0
+    ]
+   },
+   {
+    "id": "kit-snag1",
+    "src": "q:DeadTree_1",
+    "tris": 700,
+    "lod": 120
+   },
+   {
+    "id": "kit-snag2",
+    "src": "q:DeadTree_3",
+    "tris": 700,
+    "lod": 120
+   },
+   {
+    "id": "kit-snag3",
+    "src": "usn:DeadTree_3",
+    "texDir": "usnTex:.",
+    "tris": 620,
+    "lod": 110
+   },
+   {
+    "id": "kit-rock1",
+    "src": "q:Rock_Medium_1",
+    "pivot": "center"
+   },
+   {
+    "id": "kit-rock2",
+    "src": "q:Rock_Medium_2",
+    "pivot": "center"
+   },
+   {
+    "id": "kit-rock3",
+    "src": "q:Rock_Medium_3",
+    "pivot": "center"
+   },
+   {
+    "id": "kit-toadstool",
+    "src": "q:Mushroom_Common",
+    "tris": 360,
+    "lod": 90
+   },
+   {
+    "id": "kit-polypore",
+    "src": "q:Mushroom_Laetiporus",
+    "tris": 500,
+    "lod": 90
+   },
+   {
+    "id": "kit-cabin",
+    "pivot": "center",
+    "assemble": [
+     {
+      "gen": "cabin",
+      "len": 6.4,
+      "dep": 4.4,
+      "r": 0.17,
+      "courses": 8,
+      "gable": 6,
+      "tex": "q:Bark_NormalTree.png",
+      "color": "#e2bc92",
+      "roof": {
+       "rise": 2.31,
+       "drop": 0.32,
+       "run": 3.04
+      }
+     },
+     {
+      "src": "mv:Roof_RoundTiles_4x6",
+      "at": [
+       0,
+       2.56,
+       0
+      ],
+      "ry": 90,
+      "scale": [
+       1.1,
+       0.62,
+       1.07
+      ]
+     },
+     {
+      "src": "mv:Prop_Chimney",
+      "at": [
+       2.2,
+       1.9,
+       1.0
+      ]
+     },
+     {
+      "src": "mv:Door_1_Flat",
+      "at": [
+       0.55,
+       0.05,
+       -2.42
+      ],
+      "ry": 180
+     },
+     {
+      "src": "mv:Window_Wide_Flat1",
+      "at": [
+       -2.0,
+       -0.3,
+       -2.45
+      ],
+      "ry": 180
+     },
+     {
+      "src": "mv:Window_Wide_Flat1",
+      "at": [
+       1.9,
+       -0.3,
+       -2.45
+      ],
+      "ry": 180
+     },
+     {
+      "src": "mv:Window_Wide_Flat1",
+      "at": [
+       3.52,
+       -0.3,
+       -0.2
+      ],
+      "ry": 90
+     },
+     {
+      "gen": "boxes",
+      "name": "Porch",
+      "tex": "q:Bark_DeadTree.png",
+      "color": "#b88a5e",
+      "tile": 1.2,
+      "list": [
+       [
+        0,
+        0.12,
+        -2.95,
+        3.6,
+        0.16,
+        1.15
+       ],
+       [
+        -1.7,
+        1.15,
+        -3.4,
+        0.16,
+        2.1,
+        0.16
+       ],
+       [
+        1.7,
+        1.15,
+        -3.4,
+        0.16,
+        2.1,
+        0.16
+       ],
+       [
+        0,
+        0.05,
+        -3.7,
+        1.3,
+        0.1,
+        0.32
+       ],
+       [
+        0,
+        2.25,
+        -3.15,
+        3.8,
+        0.08,
+        1.55
+       ]
+      ]
+     }
+    ],
+    "mats": {
+     "MI_RoundTiles": {
+      "grey": true,
+      "color": "#6f7f73"
+     },
+     "MI_WindowGlass": {
+      "glass": "#2a3f58"
+     }
+    },
+    "lod": false
+   },
+   {
+    "id": "kit-stall",
+    "src": "fp:Stall_Empty",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-bench",
+    "src": "fp:Bench",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-barrel",
+    "src": "fp:Barrel",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-crate",
+    "src": "fp:Crate_Wooden",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-rack",
+    "src": "fp:WeaponStand",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-table",
+    "src": "fp:Table_Large",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-stool",
+    "src": "fp:Stool",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-bag",
+    "src": "fp:Bag",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-lantern",
+    "src": "fp:Lantern_Wall",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-bucket",
+    "src": "fp:Bucket_Wooden_1",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-wagon",
+    "src": "mv:Prop_Wagon",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-pegs",
+    "src": "fp:Peg_Rack",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "kit-chest",
+    "src": "fp:Chest_Wood",
+    "pivot": "center",
+    "lod": false
+   }
+  ],
+  "base": [
+   {
+    "id": "kit-tallgrass",
+    "src": "q:Grass_Common_Tall",
+    "vc": [
+     0.6,
+     1.0
+    ]
+   },
+   {
+    "id": "kit-clover",
+    "src": "q:Clover_2",
+    "vc": [
+     0.6,
+     1.0
+    ]
+   },
+   {
+    "id": "kit-mushroom",
+    "src": "q:Mushroom_Common",
+    "tris": 360,
+    "lod": 90
+   },
+   {
+    "id": "kit-agave",
+    "src": "usn:Plant_1",
+    "texDir": "usnTex:."
+   },
+   {
+    "id": "kit-hosta",
+    "src": "usn:Plant_2",
+    "texDir": "usnTex:."
+   },
+   {
+    "id": "kit-primrose",
+    "src": "usn:Plant_Flowers",
+    "texDir": "usnTex:."
+   },
+   {
+    "id": "kit-hedgef",
+    "src": "usn:Bush_Small_Flowers",
+    "texDir": "usnTex:.",
+    "mats": {
+     "Bush_Leaves": {
+      "cut": true
+     },
+     "Flowers": {
+      "cut": true
+     }
+    },
+    "lod": 120,
+    "lodLeaves": 0.5
+   },
+   {
+    "id": "kit-snag1",
+    "src": "usn:DeadTree_5",
+    "texDir": "usnTex:.",
+    "tris": 620,
+    "lod": 110
+   },
+   {
+    "id": "kit-maple",
+    "src": "usn:MapleTree_1",
+    "texDir": "usnTex:.",
+    "tris": 900,
+    "lod": 140,
+    "lodLeaves": 0.45,
+    "mats": {
+     "MapleTree_Leaves": {
+      "cut": true
+     }
+    }
+   }
+  ]
+ }
+}

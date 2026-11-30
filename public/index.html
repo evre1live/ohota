@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f2a23">
+<title>Охота — осенняя долина, друзья и следы на тропе</title>
+<meta name="description" content="Охота с друзьями от первого лица: читайте следы, высматривайте зверя в бинокль, подманивайте манком. Голосовой чат и общий отряд.">
+<meta property="og:title" content="Охота — в долину с друзьями">
+<meta property="og:description" content="Рябиновый кряж ждёт: тропа, бинокль, манок и один точный выстрел.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Охота">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="boot"><div class="bt"><span class="antl"></span>ОХОТА</div><div class="bbar"><i id="bootFill"></i></div><div class="bs" id="bootTxt">Собираем долину…</div></div>
+<div id="ui">
+  <div id="hud" class="hidden">
+    <div id="scope" class="hidden"></div>
+    <div id="marks"></div>
+    <div id="target" class="hidden"></div>
+    <div class="hud-tl">
+      <div id="squad"></div>
+      <div id="goal" class="hidden"></div>
+      <div id="quests" class="hidden"></div>
+      <div id="feed"></div>
+    </div>
+    <div class="hud-tc"><canvas id="compass" width="760" height="72"></canvas><div id="place" class="hidden"></div><div id="banner" class="hidden"></div></div>
+    <div class="hud-tr">
+      <div class="mapbox"><canvas id="minimap" width="360" height="360"></canvas></div>
+      <div class="env"><span id="clock"></span><span id="wxIcon"></span><span id="wind" title="Куда дует ветер"></span></div>
+      <button id="voiceChip" class="chip hidden" type="button" data-a="voice"><span class="ic"></span><span id="voiceTxt"></span></button>
+    </div>
+    <div class="hud-bl">
+      <div id="purse"></div>
+      <div id="health"><span class="ic heart"></span><div class="bar"><i></i></div><b>100</b></div>
+    </div>
+    <div class="hud-br"><div id="hints"></div><div id="hotbar"></div></div>
+    <div id="cross"><i></i></div>
+    <div id="hitmark" class="hidden"></div>
+    <div id="breath" class="hidden"><i></i></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="readout" class="hidden"></div>
+    <div id="wheel" class="hidden"></div>
+    <div id="trophy" class="hidden"></div>
+    <div id="hurt"></div>
+    <form id="chat" class="hidden" autocomplete="off"><input id="chatIn" maxlength="120" placeholder="Сообщение отряду — Enter"></form>
+    <div id="perf" class="hidden"></div>
+  </div>
+  <div id="fade"></div>
+  <div id="screen"></div>
+  <div id="toasts"></div>
+  <div id="touch" class="hidden">
+    <div id="stick"><i></i></div>
+    <button id="tFire" type="button" aria-label="Выстрел"></button>
+    <button id="tAim" type="button" class="pill">ПРИЦЕЛ</button>
+    <button id="tUse" type="button" class="pill ye hidden">E</button>
+    <button id="tTool" type="button" class="pill">СМЕНА</button>
+    <button id="tCrouch" type="button" class="pill">ПРИСЕСТЬ</button>
+    <button id="tPing" type="button" class="pill">МЕТКА</button>
+    <button id="tMenu" type="button" aria-label="Меню">☰</button>
+  </div>
+  <div id="rotate"><svg viewBox="0 0 64 64" width="64" height="64"><rect x="20" y="6" width="24" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="4"/><path d="M8 40a26 26 0 0 0 22 18m-4-7 5 7-8 3" fill="none" stroke="#a6ee2e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><b>ПОВЕРНИТЕ ТЕЛЕФОН</b><span>Охота идёт в альбомном положении</span></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

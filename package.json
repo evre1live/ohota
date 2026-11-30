@@ -1,0 +1,35 @@
+{
+  "name": "ohota",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Охота — осенняя долина от первого лица: следы, бинокль, манок и общий отряд с голосовым чатом",
+  "main": "server/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "build": "node tools/build.js",
+    "dev": "node tools/build.js --watch",
+    "test": "node --test --test-force-exit test/logic.test.js test/herd.test.js test/world.test.js test/net.test.js test/cloud.test.js",
+    "kit": "node tools/kit.js",
+    "animals": "node tools/animals.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "ws": "^8.22.2"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
+    "@fontsource/onest": "^5.3.1",
+    "@fontsource/oswald": "^5.3.0",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "esbuild": "^0.28.2",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.5",
+    "three": "^0.187.0"
+  }
+}

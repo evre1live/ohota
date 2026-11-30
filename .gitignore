@@ -1,0 +1,11 @@
+node_modules/
+.env
+*.log
+.DS_Store
+/tmp/
+dist/
+art/kit/raw
+__pycache__/
+
+public/dev.html
+public/dev.js
