@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { gltfLoader, addRim } from './hero.js';
-import { groundH } from './terrain.js';
+import { groundH, riverD, lakeD } from './terrain.js';
 import { ANIMALS, ANIMAL_BY_ID } from '../shared/data.js';
 import { ST, AF } from '../shared/herd.js';
 import { clamp, damp, angDiff, canvasTex, TAU } from './util.js';
@@ -56,6 +56,7 @@ export function coatMaterial(sp, src) {
 
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+const _m = new THREE.Matrix4();
 const X = new THREE.Vector3(1, 0, 0);
 
 /** Один зверь в мире. */
@@ -95,12 +96,22 @@ class Beast {
     const o = cloneSkinned(tpl.scene);
     const k = this.a.k;
     o.scale.setScalar(k);
+    const skels = [];
+    this.meshes = [];
     o.traverse((c) => {
       if (!c.isMesh) return;
       c.material = coatMaterial(this.sp, c.material);
       c.castShadow = true;
       c.receiveShadow = false;
-      c.frustumCulled = false; // границы скелетной сетки считаются по стойке: бегущий зверь из них выходит
+      c.frustumCulled = false; // границы скелетной сетки считаются по стойке: бегущий зверь из них выходит (отсекает cull)
+      this.meshes.push(c);
+      if (!c.isSkinnedMesh) return;
+      // Зверь собран из 4–7 частей, и копия модели выдаёт каждой свой скелет — одинаковый. Тогда и кости считаются, и
+      // текстура костей уходит в видеокарту на каждую часть отдельно: на стадо — 135 раз за кадр. Оставляем один на зверя.
+      const sk = c.skeleton;
+      const same = skels.find((q) => q.bones.length === sk.bones.length && q.bones.every((b, i) => b === sk.bones[i]) && q.boneInverses.every((m, i) => m.equals(sk.boneInverses[i])));
+      if (same) c.bind(same, c.bindMatrix);
+      else skels.push(sk);
     });
     this.group.add(o);
     this.model = o;
@@ -193,8 +204,32 @@ class Beast {
     const cast = this.far < 70;
     if (cast !== this.cast) {
       this.cast = cast;
-      for (const c of this.model.children) c.traverse((m) => m.isMesh && (m.castShadow = cast));
+      for (const m of this.meshes) m.castShadow = cast;
     }
+    // В отражение попадают только те, кто у воды и недалеко: остальных зеркальная камера не видит (слой 1 — только
+    // главная камера). Раньше в кадре с отражением всё стадо рисовалось второй раз, где бы оно ни было.
+    this.waterT = (this.waterT || 0) - dt;
+    if (this.waterT <= 0) {
+      this.waterT = 0.4 + (this.id % 7) * 0.03;
+      const water = this.far < 170 && (riverD(this.x, this.z) < 70 || lakeD(this.x, this.z) > -70);
+      if (water !== this.water) {
+        this.water = water;
+        for (const m of this.meshes) m.layers.set(water ? 0 : 1);
+      }
+    }
+  }
+  /**
+   * Рисовать ли зверя в этом кадре: P — шесть плоскостей пирамиды видимости (нормали внутрь). Запас — на тень (на закате
+   * она вдесятеро длиннее зверя; тень дают только ближние), а у воды — на отражение: зверь над верхним краем кадра
+   * может отражаться в воде, которая в кадре.
+   */
+  cull(P) {
+    if (!this.ready) return;
+    const r = this.a.L + (this.water ? 12 : this.cast ? 10 : 2);
+    const cy = this.y + this.a.H * 0.6;
+    let seen = true;
+    for (let i = 0; i < 24 && seen; i += 4) seen = P[i] * this.x + P[i + 1] * cy + P[i + 2] * this.z + P[i + 3] >= -r;
+    if (this.group.visible !== seen) this.group.visible = seen;
   }
   /** Где у зверя голова (для метки над ним), м над землёй. */
   get top() {
@@ -412,6 +447,31 @@ export class Animals {
     // отпечатки раскладываем заново, когда игрок отошёл на несколько метров или пришли новые следы
     const p = cam.position;
     if (this.printAt.n !== this.tracks.length || Math.hypot(p.x - this.printAt.x, p.z - this.printAt.z) > 4) this.layPrints(p.x, p.z);
+  }
+  /**
+   * Кого рисовать в этом кадре. Своих границ у скелетной сетки нет, и все звери долины уходили в видеокарту каждый
+   * кадр, даже те, что за спиной: два с лишним десятка зверей — полторы сотни вызовов отрисовки, а с тенью и отражением
+   * — до трёхсот. На Apple M4 это стоило 2,5–5 мс кадра. Зовётся перед отрисовкой, когда камера уже стоит на месте.
+   */
+  cull(cam) {
+    cam.updateMatrixWorld();
+    const e = _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
+    const P = this.planes || (this.planes = new Float32Array(24));
+    // слева, справа, снизу, сверху, дальняя, ближняя
+    const put = (i, a, b, c, d) => {
+      const l = Math.hypot(a, b, c) || 1;
+      P[i] = a / l;
+      P[i + 1] = b / l;
+      P[i + 2] = c / l;
+      P[i + 3] = d / l;
+    };
+    put(0, e[3] + e[0], e[7] + e[4], e[11] + e[8], e[15] + e[12]);
+    put(4, e[3] - e[0], e[7] - e[4], e[11] - e[8], e[15] - e[12]);
+    put(8, e[3] + e[1], e[7] + e[5], e[11] + e[9], e[15] + e[13]);
+    put(12, e[3] - e[1], e[7] - e[5], e[11] - e[9], e[15] - e[13]);
+    put(16, e[3] - e[2], e[7] - e[6], e[11] - e[10], e[15] - e[14]);
+    put(20, e[3] + e[2], e[7] + e[6], e[11] + e[10], e[15] + e[14]);
+    for (const b of this.map.values()) b.cull(P);
   }
   /** Ближние следы → отпечатки на земле: по четыре-шесть в ряд, левый-правый. */
   layPrints(px, pz) {

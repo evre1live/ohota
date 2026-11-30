@@ -72,8 +72,14 @@ export const BAD_K = 1.1; // «плохо» — средний кадр доль
 // Поднимать разрешение можно, только если кадр на деле стоит меньше этого (с ожиданием видеокарты): иначе подъём
 // тут же роняет частоту вдвое, и автоподбор ходит по кругу — вверх, рывок, вниз.
 export const UP_WORK_MS = 12.5;
-// wait — сколько ровных окон нужно, чтобы снова попробовать разрешение повыше; since — окон с последнего подъёма
-export const newTuner = () => ({ bad: 0, good: 0, low: 0, hold: 0, ceil: 1, wait: 30, since: 99 });
+// Ход чуть хуже ровного — в окне два пропущенных кадра из тридцати или средний кадр немного длиннее цели — по
+// отдельности не «плохо», но если так идёт секунды подряд, это те же рывки: 55–58 кадров с подёргиванием. Копим
+// такие окна (ровное окно снимает два) и после MEH_N действуем, как при плохом ходе, — только мягкими мерами.
+export const MEH_N = 8;
+// wait — сколько ровных окон нужно, чтобы снова попробовать разрешение повыше; since — окон с последнего подъёма;
+// top — потолок разрешения из замера при загрузке: его мерили на самом тяжёлом виде, и поднимать выше в лёгком
+// месте (в лесу) значит получить рывки и потерять отражения, как только игрок снова выйдет к реке.
+export const newTuner = (top = 1) => ({ bad: 0, good: 0, low: 0, hold: 0, ceil: top, top, wait: 30, since: 99, meh: 0 });
 /**
  *   st — состояние (создаёт newTuner), avg — средний кадр за окно, мс;
  *   q — { scale, floor, canDrop — можно ли опустить ступень качества, drs — разрешено ли менять разрешение,
@@ -89,15 +95,24 @@ export function tuneStep(st, avg, q) {
     return null;
   }
   const jit = q.jit || 0;
+  const top = st.top ?? 1;
   if (avg > TARGET_MS * BAD_K || jit > JIT_BAD) {
     st.bad++;
     st.good = 0;
+    st.meh = (st.meh || 0) + 1;
   } else if (avg < TARGET_MS && jit <= JIT_OK) {
     st.good++;
     st.bad = 0;
-  } else st.bad = st.good = 0;
-  if (st.bad >= (q.drs || q.refl > 0 ? 2 : 8)) {
+    st.meh = Math.max(0, (st.meh || 0) - 2);
+  } else {
+    st.bad = st.good = 0;
+    st.meh = (st.meh || 0) + 1;
+  }
+  // долго «почти ровно»: отражения или разрешение — да, ступень качества из-за этого не меняем
+  const slow = st.meh >= MEH_N && (q.refl > 0 || (q.drs && q.scale > q.floor + 0.02));
+  if (st.bad >= (q.drs || q.refl > 0 ? 2 : 8) || slow) {
     st.bad = 0;
+    st.meh = 0;
     if (q.refl > 0) {
       // первым делом — отражения: ради них сцена рисуется второй раз, и тяжёлые кадры идут через один
       st.hold = 2;
@@ -120,15 +135,15 @@ export function tuneStep(st, avg, q) {
     return null;
   }
   if (q.busy) return null;
-  if (q.drs && st.good >= 16 && q.scale < Math.min(1, st.ceil) - 0.04) {
+  if (q.drs && st.good >= 16 && q.scale < Math.min(top, st.ceil) - 0.04) {
     st.good = 0;
     st.hold = 2;
     st.since = 0;
-    return { scale: Math.min(1, st.ceil, q.scale * 1.1) };
+    return { scale: Math.min(top, st.ceil, q.scale * 1.1) };
   }
-  if (st.good >= st.wait && st.ceil < 1) {
+  if (st.good >= st.wait && st.ceil < top) {
     // четверть минуты ровно (после неудачной попытки — дольше) — можно попробовать разрешение повыше
-    st.ceil = Math.min(1, st.ceil * 1.12);
+    st.ceil = Math.min(top, st.ceil * 1.12);
     st.good = 0;
   }
   return null;

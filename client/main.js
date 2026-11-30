@@ -829,7 +829,7 @@ class Game {
       }
     }
     this.auto = auto;
-    this.tuner = newTuner();
+    this.tuner = this.freshTuner();
     if (this.perfOn !== !!settings.fps) this.togglePerf(!!settings.fps);
     if (this.ui) {
       this.ui.hintKey = '';
@@ -1219,6 +1219,7 @@ class Game {
     }
     if (!this.noRender || window.__render) {
       window.__render = false;
+      this.hunt.animals.cull(cam); // зверей вне кадра не рисуем: камера к этому мигу уже стоит на месте
       this.gfx.render(this.scene, cam, this.world.exposure);
       window.__rendered = (window.__rendered || 0) + 1;
     }
@@ -1328,6 +1329,7 @@ class Game {
               this.gfx.setScale(a.scale || 1);
               if (a.refl != null) this.gfx.setRefl(+a.refl);
             }
+            this.tuner = this.freshTuner();
             this.calib = { from: 'skipped' };
           }
         }
@@ -1348,6 +1350,7 @@ class Game {
         this.gfx.setSharp(!!settings.autoQ.sharp && settings.autoQ.v === CALIB_V);
         this.gfx.setScale(settings.autoQ.scale || 1);
         if (settings.autoQ.refl != null && settings.autoQ.v === CALIB_V) this.gfx.setRefl(+settings.autoQ.refl);
+        this.tuner = this.freshTuner();
       }
     } catch (e) {
       console.warn('загрузка', e);
@@ -1500,10 +1503,16 @@ class Game {
     g.setScale(scaleFor(res.ms, res.tier));
     // запас большой (кадр дешевле 8,5 мс) — «высокое» рисует больше точек: на 4K и 5K картинка резче
     g.setSharp(res.tier === 'high' && res.ms < 8.5);
-    this.tuner = newTuner();
-    settings.autoQ = { gpu, tier: res.tier, scale: g.scale, refl: g.reflLevel, sharp: g.sharp, ms: +res.ms.toFixed(1), v: CALIB_V, t: Date.now() };
+    // top — потолок разрешения на эту загрузку: выше замеренного автоподбор на ходу не поднимает (perf.js, newTuner)
+    settings.autoQ = { gpu, tier: res.tier, scale: g.scale, top: g.scale, refl: g.reflLevel, sharp: g.sharp, ms: +res.ms.toFixed(1), v: CALIB_V, t: Date.now() };
+    this.tuner = this.freshTuner();
     saveSettings();
     return (this.calib = { ...settings.autoQ, from: 'measured', log: res.log });
+  }
+  /** Автоподбор с чистого листа. На «авто» потолок разрешения — из замера при загрузке; выбрал качество сам — потолка нет. */
+  freshTuner() {
+    const a = settings.autoQ;
+    return newTuner(this.auto && a && a.v === CALIB_V && a.gpu === this.perf.gpu && a.top > 0 ? Math.min(1, a.top) : 1);
   }
   /** Автоподбор на ходу: кадры проседают — уменьшаем разрешение, не помогло — картинка проще; полегчало — возвращаем. */
   tune(ms) {
@@ -1542,7 +1551,8 @@ class Game {
         g.setQuality(next);
         g.setScale(0.85);
         this.rewarm();
-        this.tuner = newTuner();
+        this.tuner = newTuner(); // потолок разрешения мерили для прежней ступени — на этой его нет
+        if (settings.autoQ) settings.autoQ.top = 1;
         this.saveAuto();
       });
       return;
