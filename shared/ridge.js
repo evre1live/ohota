@@ -31,7 +31,10 @@ export const BRIDGE = { x0: -38.5, x1: -9.5, z0: 64.6, z1: 67.4 };
 export const POOL = { x: 66, z: -250, r: 15 };
 export const FALL = { x: 66, z: -266.5, top: 31 };
 /** Насколько глубоко можно зайти в воду пешком, м. */
-export const WADE = 0.62;
+export const WADE = 0.62; // зверь входит в воду по колено
+export const WADE_HUNTER = 1.15; // охотник — по пояс
+export const STEEP = 0.86; // склон круче этого (тангенс; 40°) не одолеть зверю
+export const STEEP_HUNTER = 1.0; // охотник лезет чуть круче (45°), только медленно
 
 const smooth = (pts, n = 8) => {
   // сглаженная ломаная (Катмулл — Ром): по n отрезков на звено
@@ -210,6 +213,17 @@ CORDON.y = +landH(CORDON.x, CORDON.z).toFixed(2);
 export const TOWER = { x: 162, z: -93, y: 0, h: 9.5, half: 2.2 };
 TOWER.y = +(landH(TOWER.x, TOWER.z) - 0.4).toFixed(2);
 
+/**
+ * Ширина берегового откоса, м. По три с лишним метра на метр высоты берега: уклон выходит пологим, и к воде можно
+ * спуститься в любом месте (раньше было полтора метра на метр — берега получались круче, чем может идти охотник,
+ * и река была непроходима даже на броде: в воду пускала только тропа). У моста берег прежний, крутой: настил
+ * лежит на его кромках.
+ */
+function bankW(h, x, z) {
+  const up = Math.max(0, h);
+  const bk = sstep(30, 16, Math.hypot(x - (BRIDGE.x0 + BRIDGE.x1) / 2, z - (BRIDGE.z0 + BRIDGE.z1) / 2));
+  return lerp(Math.min(48, 6 + 3.3 * up), Math.min(40, 5 + 1.5 * up), bk);
+}
 /** Высота земли (и дна) в точке. */
 export function groundH(x, z) {
   let h = landH(x, z);
@@ -223,18 +237,19 @@ export function groundH(x, z) {
   if (td < 6.5) h = lerp(h, sample(TRAIL_H, x, z), sstep(6.5, 2.2, td));
   // река
   const rd = sample(RIVER_F, x, z);
-  const w0 = rd < 60 ? riverW(x, z) : 0;
-  if (rd < w0 + Math.min(40, 5 + 1.5 * Math.max(0, h))) {
+  const w0 = rd < 70 ? riverW(x, z) : 0;
+  const bank = rd < 70 ? bankW(h, x, z) : 0;
+  if (rd < w0 + bank) {
     const w = w0;
     const fk = fordK(x, z);
-    // под водопадом — глубокий омут; на броде — по щиколотку; в остальном русле — по пояс: пешком не перейти
-    const deep = lerp(0.95 + 0.5 * fbm2(x * 0.05 + 8, z * 0.05, 2), 0.24, Math.min(1, fk * 1.25));
+    // под водопадом — глубокий омут; на броде — по щиколотку; в остальном русле — по пояс: охотник перейдёт вброд
+    // где угодно, только медленно (WADE_HUNTER), а зверю глубоко — стадо ходит через брод (WADE)
+    const deep = lerp(0.52 + 0.3 * fbm2(x * 0.05 + 8, z * 0.05, 2), 0.24, Math.min(1, fk * 1.25));
     if (rd < w) {
       const q = rd / w;
       h = -0.12 - deep * Math.pow(1 - q * q, 0.8) + 0.1 * (fbm2(x * 0.4, z * 0.4, 2) - 0.5);
     } else {
       // берег: чем выше земля вокруг, тем шире откос — чтобы к воде можно было спуститься
-      const bank = Math.min(40, 5 + 1.5 * Math.max(0, h));
       const k = sstep(w, w + bank, rd);
       h = lerp(-0.12, h, k * k * (3 - 2 * k) * 0.6 + k * 0.4);
     }
@@ -302,8 +317,11 @@ export function blocksAt(x, z) {
 }
 const EDGE = 0.12;
 const onDeck = (x, z) => !!(deckAt(x - EDGE, z - EDGE) && deckAt(x + EDGE, z - EDGE) && deckAt(x - EDGE, z + EDGE) && deckAt(x + EDGE, z + EDGE));
-/** Можно ли стоять в точке: дно долины и склоны не круче 40°, вода — по колено, не внутри преграды. */
-export function canStand(x, z, skip = null) {
+/**
+ * Можно ли стоять в точке: дно долины, склон не круче steep, вода не глубже deep, не внутри преграды.
+ * По умолчанию — правила зверя (по колено, 40°); у охотника свои (canWalk).
+ */
+export function canStand(x, z, skip = null, deep = WADE, steep = STEEP) {
   for (const b of BOXES) if (inBox(b, x, z) && !(skip && skip.includes(b))) return false;
   for (const c of CIRCLES) if ((x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r && !(skip && skip.includes(c))) return false;
   const cell = HASH.get(hkey(x, z));
@@ -312,9 +330,11 @@ export function canStand(x, z, skip = null) {
   // у моста с настила не шагнуть в реку: под мостом глубоко
   if (valleyD(x, z) > 9) return false;
   const h = groundH(x, z);
-  if (h < -WADE) return false;
-  return slopeAt(x, z) < 0.86;
+  if (h < -deep) return false;
+  return slopeAt(x, z) < steep;
 }
+/** Может ли здесь идти охотник: вброд по пояс и по склонам до 45°. */
+export const canWalk = (x, z, skip = null) => canStand(x, z, skip, WADE_HUNTER, STEEP_HUNTER);
 
 // ── лес: где он растёт и насколько густо (0…1). Нужен и расстановке деревьев, и зверям: в лесу их хуже видно ──
 export function woodK(x, z) {

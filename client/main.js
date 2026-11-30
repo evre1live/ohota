@@ -21,20 +21,20 @@ import { UI } from './ui.js';
 import { loadProfile, saveProfile, saveProfileNow, lockProfile, hooks as profileHooks, settings, saveSettings, session } from './profile.js';
 import { Cloud } from './cloud.js';
 import { S, FLAG, markColor } from './proto.js';
-import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, cordonAt, groundH, MEADOW, LAKE, riverD, lakeD } from './terrain.js';
+import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, cordonAt, groundH, MEADOW, LAKE, riverD, lakeD, blocksAt, canWalk, slopeAt } from './terrain.js';
 import { SITES } from './scenery.js';
 import { LOC_ID, LOC } from './loc/id.js';
 import { ITEMS, ANIMALS, ANIMAL_BY_ID, clockHours, fmtCoins } from '../shared/data.js';
 import { levelInfo, marketState, weatherAt, WEATHER, newProfile, exportSave, importSave, buy as buyItem, equip as equipItem, sell as sellBag, chainEvent, chainStep, questEvent, syncQuests, questDay, questText, ammoRelief, hashStr } from '../shared/logic.js';
 import { $, esc, clamp, damp, isTouch } from './util.js';
-import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, TARGET_MS, yieldNow } from './perf.js';
+import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, TARGET_MS, UP_WORK_MS, yieldNow } from './perf.js';
 import { surfaceU } from './surface.js';
 import { initCache, wakeServer } from './offline.js';
 import { itemIcon, animalIcon, modelShot } from './icons.js';
 
 const MENU_HOUR = 18.2; // который час на главном экране: золотой час над долиной
 const TITLE_A = 3.4; // с какой стороны смотрим на кордон на главном экране (угол дуги, рад)
-const CALIB_V = 1; // версия правил подбора качества: сменились пороги — запомненный итог не годится
+const CALIB_V = 2; // версия правил подбора качества: сменились пороги — запомненный итог не годится
 const v3 = new THREE.Vector3();
 const v4 = new THREE.Vector3();
 const VENDOR = LOC.vendor || ['Тихо в долине. Самое время.'];
@@ -153,6 +153,7 @@ class Game {
       return PAL.id;
     };
     this.itemIcon = itemIcon; // значки — для проверок и листов (tools, test)
+    this.terrain = { groundH, blocksAt, canWalk, slopeAt, riverD, lakeD }; // правила местности — для проверок
     this.animalIcon = animalIcon;
     this.modelShot = modelShot;
     heroes.onLoad = () => {
@@ -819,11 +820,12 @@ class Game {
     if (!this.params.get('q')) {
       if (!auto) {
         const full = this.auto || settings.drs === false; // выбрали качество сами — разрешение полное
+        this.gfx.setSharp(false);
         this.switchTier(settings.quality, () => full && this.gfx.setScale(1));
       } else if (!this.auto && !this.booting) {
         // вернулись на «авто»: берём то, что подобрано для этой видеокарты
         const a = settings.autoQ;
-        if (a && a.gpu === this.perf.gpu && QUALITIES.includes(a.tier)) this.switchTier(a.tier, () => this.gfx.setScale(a.scale || 1));
+        if (a && a.gpu === this.perf.gpu && QUALITIES.includes(a.tier)) this.switchTier(a.tier, () => (this.gfx.setSharp(!!a.sharp && a.v === CALIB_V), this.gfx.setScale(a.scale || 1)));
       }
     }
     this.auto = auto;
@@ -1195,8 +1197,11 @@ class Game {
       // отражение мира в воде рисуем, только когда вода рядом: у реки и озера. С вышки и из леса его не разглядеть,
       // а стоит оно второй отрисовки всей долины
       const c = cam.position;
-      const near = c.y < 15 && (riverD(c.x, c.z) < 55 || lakeD(c.x, c.z) > -75);
-      this.gfx.reflGate = near ? 1 : 0;
+      const rd = riverD(c.x, c.z), ld = lakeD(c.x, c.z);
+      this.gfx.reflGate = c.y < 15 && (rd < 50 || ld > -70) ? 1 : 0;
+      // кадр под собой (преломление, мягкая кромка, пена у камней) вода читает не дальше 90 м: когда до воды больше,
+      // копию буфера не снимаем — на видеокартах Apple она стоила пять миллисекунд в каждом кадре, где видна вода
+      this.gfx.wsceneGate = rd < 106 || ld > -94 ? 1 : 0;
     }
     this.gfx.atmo = this.world.atmo; // воздух и лучи солнца — в итоговый проход (gfx.js)
     this.gfx.dof = 0;
@@ -1230,10 +1235,19 @@ class Game {
         const gl = this.gfx.renderer.getContext();
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, (this.px1 = this.px1 || new Uint8Array(4)));
         plan.work = Math.max(plan.work, performance.now() - frameT0);
-        if (++plan.n >= 2) {
+        // три кадра подряд: в них попадает и кадр с отражением воды (оно снимается раз в три кадра)
+        if (++plan.n >= 3) {
           this.tunePlan = null;
           this.lastWork = plan.work;
-          if (plan.work > TARGET_MS * 0.6) this.applyTune(plan.out);
+          if (plan.up) {
+            // вверх — только при настоящем запасе; нет его — выше нынешнего пока не пробуем, и чем дальше, тем реже
+            if (plan.work < UP_WORK_MS) this.applyTune(plan.out);
+            else {
+              this.tuner.ceil = this.gfx.scale;
+              this.tuner.wait = Math.min(240, this.tuner.wait * 2);
+              this.tuner.good = 0;
+            }
+          } else if (plan.work > TARGET_MS * 0.6) this.applyTune(plan.out);
           else this.tuner.hold = 20;
         }
       }
@@ -1307,6 +1321,7 @@ class Game {
           } else {
             const a = settings.autoQ;
             if (a && a.v === CALIB_V && a.gpu === this.perf.gpu) {
+              this.gfx.setSharp(!!a.sharp);
               this.gfx.setScale(a.scale || 1);
               if (a.refl != null) this.gfx.setRefl(+a.refl);
             }
@@ -1327,6 +1342,7 @@ class Game {
         const gl = this.gfx.renderer.getContext();
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       } else if (this.auto && !this.params.get('q') && settings.autoQ && settings.autoQ.gpu === this.perf.gpu) {
+        this.gfx.setSharp(!!settings.autoQ.sharp && settings.autoQ.v === CALIB_V);
         this.gfx.setScale(settings.autoQ.scale || 1);
         if (settings.autoQ.refl != null && settings.autoQ.v === CALIB_V) this.gfx.setRefl(+settings.autoQ.refl);
       }
@@ -1352,6 +1368,13 @@ class Game {
     const rows = [[-1, 0, 0, 0, 0, 0, 0, 0, 200, 50], [-2, 1, 3, 0, 0, 0, 0, 0, 150, 50], [-3, 3, 6, 0, 0, 0, 0, 0, 7, 50], [-4, 4, 9, 0, 0, 0, 0, 0, 40, 50]];
     if (this.state === 'title') this.hunt.animals.sync(rows);
     setTimeout(() => this.state === 'title' && this.hunt.animals.clear(), 4000);
+    // значки снаряжения для пояса: их рисует отдельный маленький холст, и его шейдеры тоже лучше собрать за заставкой
+    try {
+      const e = this.profile.equip || {};
+      for (const id of [e.rifle, e.call, e.optic, e.pack]) if (id) itemIcon(id);
+    } catch (e) {
+      /* значки нарисуются при входе в долину */
+    }
     // картинки зверей — заранее и по одной: карточка трофея и журнал откроются уже с ними
     ANIMALS.forEach((a, i) => setTimeout(() => animalIcon(a.id), 5200 + i * 700));
   }
@@ -1373,13 +1396,20 @@ class Game {
         uncull.push(o);
       }
     });
+    // отражение в воде и копия кадра для неё — тоже в этот кадр: у кордона воды нет, и их буферы иначе заводились бы
+    // рывком при первом выходе к реке
+    const G = this.gfx;
+    const keep = [G.reflGate, G.reflFade, G.wsceneGate];
+    G.reflGate = G.reflFade = G.wsceneGate = 1;
+    G.reflOk = false;
     try {
-      this.gfx.render(this.scene, this.camera, this.world.exposure);
+      G.render(this.scene, this.camera, this.world.exposure);
     } catch (e) {
       console.warn('первый показ', e);
     } finally {
       for (const o of uncull) o.frustumCulled = true;
       for (const o of show) o.visible = false;
+      [G.reflGate, G.reflFade, G.wsceneGate] = keep;
     }
     return show.length;
   }
@@ -1416,6 +1446,7 @@ class Game {
     const saved = !force && settings.autoQ && settings.autoQ.v === CALIB_V && settings.autoQ.gpu === gpu && QUALITIES.includes(settings.autoQ.tier) ? settings.autoQ : null;
     const top = isSoftware(gpu) ? 'low' : isTouch() ? 'medium' : 'high';
     const refl = this.params.get('refl') === '0' ? 0 : 2;
+    g.setSharp(false);
     g.setScale(1);
     const set = async (tier, r) => {
       if (g.quality !== tier) {
@@ -1435,8 +1466,10 @@ class Game {
       this.camOverride = null;
     }
     g.setScale(scaleFor(res.ms, res.tier));
+    // запас большой (кадр дешевле 8,5 мс) — «высокое» рисует больше точек: на 4K и 5K картинка резче
+    g.setSharp(res.tier === 'high' && res.ms < 8.5);
     this.tuner = newTuner();
-    settings.autoQ = { gpu, tier: res.tier, scale: g.scale, refl: g.reflLevel, ms: +res.ms.toFixed(1), v: CALIB_V, t: Date.now() };
+    settings.autoQ = { gpu, tier: res.tier, scale: g.scale, refl: g.reflLevel, sharp: g.sharp, ms: +res.ms.toFixed(1), v: CALIB_V, t: Date.now() };
     saveSettings();
     return (this.calib = { ...settings.autoQ, from: 'measured', log: res.log });
   }
@@ -1460,8 +1493,7 @@ class Game {
       refl: this.auto && g.quality === 'high' && g.canPost ? g.reflLevel : 0, jit, busy
     });
     if (!out) return;
-    if (out.scale && out.scale > g.scale) this.applyTune(out);
-    else this.tunePlan = { out, n: 0, work: 0 };
+    this.tunePlan = { out, n: 0, work: 0, up: !!(out.scale && out.scale > g.scale) };
   }
   applyTune(out) {
     const g = this.gfx;
@@ -1495,7 +1527,8 @@ class Game {
   perfLine() {
     const s = this.perf.stats(), g = this.gfx, r = g.renderer, i = r.info.render;
     const qn = { low: 'низкое', medium: 'среднее', high: 'высокое' }[g.quality];
-    return `${s.fps.toFixed(0)} к/с · ${s.avg.toFixed(1)} мс · худшие ${s.p99.toFixed(0)} мс<br>${qn}${this.auto ? ' (авто)' : ''} · ${r.domElement.width}×${r.domElement.height} · вызовов ${i.calls} · треугольников ${(i.triangles / 1e6).toFixed(2)} млн`;
+    const aa = g.quality === 'high' && g.post ? (g.post.scene.samples ? ` · MSAA×${g.post.scene.samples}` : ' · FXAA') : '';
+    return `${s.fps.toFixed(0)} к/с · ${s.avg.toFixed(1)} мс · худшие ${s.p99.toFixed(0)} мс · неровных ${Math.round((s.long || 0) * 100)} %<br>${qn}${this.auto ? ' (авто)' : ''} · ${r.domElement.width}×${r.domElement.height} (${Math.round(g.scale * 100)} %)${aa}${g.quality === 'high' ? ` · отражения ${g.reflLevel}` : ''}<br>вызовов ${i.calls} · треугольников ${(i.triangles / 1e6).toFixed(2)} млн`;
   }
   togglePerf(on = !this.perfOn) {
     this.perfOn = on;

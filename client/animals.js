@@ -146,7 +146,7 @@ class Beast {
     this.v = row[6];
     this.fl = row[7];
   }
-  update(dt, cam) {
+  update(dt, cam, fx = 0, fz = 0) {
     // между снимками зверь идёт своим курсом; к новому снимку подтягивается плавно
     if (this.v > 0.05 && this.st !== ST.dead && this.st !== ST.dying) {
       this.tx += Math.sin(this.tyaw) * this.v * dt;
@@ -176,7 +176,9 @@ class Beast {
     }
     // вдали и за спиной движения считаем реже: зверей два десятка, а скелет — полсотни костей
     this.skip = (this.skip || 0) + dt;
-    const every = this.far > 220 ? 0.1 : this.far > 110 ? 0.05 : 0;
+    // (fx, fz) — куда смотрит камера: зверь за спиной не виден вовсе
+    const ahead = this.far < 14 || ((this.x - cam.position.x) * fx + (this.z - cam.position.z) * fz) / this.far > 0.1;
+    const every = !ahead ? 0.25 : this.far > 220 ? 0.1 : this.far > 110 ? 0.05 : 0;
     if (this.skip >= every) {
       this.mixer.update(this.skip);
       this.skip = 0;
@@ -188,7 +190,11 @@ class Beast {
         this.neck[this.neck.length - 1].quaternion.multiply(_q.setFromAxisAngle(X, 0.42 * this.lift));
       }
     }
-    for (const c of this.model.children) c.traverse((m) => m.isMesh && (m.castShadow = this.far < 70));
+    const cast = this.far < 70;
+    if (cast !== this.cast) {
+      this.cast = cast;
+      for (const c of this.model.children) c.traverse((m) => m.isMesh && (m.castShadow = cast));
+    }
   }
   /** Где у зверя голова (для метки над ним), м над землёй. */
   get top() {
@@ -393,7 +399,10 @@ export class Animals {
 
   update(dt, T, cam, light = 1) {
     this.T = T;
-    for (const b of this.map.values()) b.update(dt, cam);
+    cam.getWorldDirection(_v);
+    const fl = Math.hypot(_v.x, _v.z) || 1;
+    const fx = _v.x / fl, fz = _v.z / fl;
+    for (const b of this.map.values()) b.update(dt, cam, fx, fz);
     this.trackU.uTime.value = T;
     this.trackU.uLight.value = 0.35 + 0.65 * light;
     if (this.glow && T > this.glow.until) {

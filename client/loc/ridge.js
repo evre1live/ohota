@@ -26,7 +26,7 @@ export const BACKWATER = { x: NOWHERE, z: NOWHERE, r: 1 };
 export const shoreZ = () => NOWHERE;
 
 export const { VALLEY, CORDON, MEADOW, LAKE, LOOKOUT, FORD, BRIDGE, TOWER, POOL, FALL, RIVER, RIVER_PTS, TRAILS, PLACES, SPAWNS } = R;
-export const { groundH, deckAt, standY, blocksAt, canStand, addBlock, addBox, cordonAt, slopeAt, valleyD, lakeD, riverD, riverW, fordK, trailD, woodK, placeAt } = R;
+export const { groundH, deckAt, standY, blocksAt, canStand, canWalk, addBlock, addBox, cordonAt, slopeAt, valleyD, lakeD, riverD, riverW, fordK, trailD, woodK, placeAt } = R;
 export const DECKS = R.DECKS;
 export const BOXES = R.BOXES;
 export const CIRCLES = R.CIRCLES;

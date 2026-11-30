@@ -64,6 +64,7 @@ export class Hunt {
     this.lastShotAt = -99;
     this.stats = { fired: 0 };
     this.buildTracers();
+    this.buildFlash();
   }
   get kit() {
     return kitStats(this.g.profile);
@@ -320,23 +321,28 @@ export class Hunt {
     this.aimLock = false;
     this.g.audio.boltOpen();
   }
+  /**
+   * Дульная вспышка — одна картинка-спрайт, созданная заранее: её шейдер собирается за заставкой вместе со всеми.
+   * Источника света у вспышки нет намеренно. Новый источник в сцене заставляет three.js пересобрать шейдеры ВСЕХ
+   * материалов (число источников зашито в шейдер): первый выстрел подвешивал игру на секунды, а потом рывок давал
+   * каждый предмет, впервые попавший в кадр. Сам свет от вспышки днём всё равно не виден.
+   */
+  buildFlash() {
+    const tex = new THREE.CanvasTexture(flashCanvas());
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.flashM = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    this.flashM.renderOrder = 6;
+    this.flashM.visible = false;
+    this.flashM.layers.set(1); // в отражении воды вспышки нет
+    this.g.scene.add(this.flashM);
+  }
   flash(at, dir) {
     const g = this.g;
-    if (!this.flashM) {
-      const tex = new THREE.CanvasTexture(flashCanvas());
-      tex.colorSpace = THREE.SRGBColorSpace;
-      this.flashM = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-      this.flashM.renderOrder = 6;
-      this.flashL = new THREE.PointLight('#ffd9a0', 0, 16, 1.6);
-      g.scene.add(this.flashM, this.flashL);
-    }
     this.flashM.position.copy(at).addScaledVector(dir, 0.12);
     this.flashM.scale.setScalar(0.55 + Math.random() * 0.25);
     this.flashM.material.rotation = Math.random() * 6.28;
     this.flashM.visible = true;
     this.flashT = 0.055;
-    this.flashL.position.copy(at);
-    this.flashL.intensity = 26;
     g.fx.puff(at.x + dir.x * 0.5, at.y + dir.y * 0.5, at.z + dir.z * 0.5, 0.42, 1.1, '#d8d2c6', 0.35);
   }
   buildTracers() {
@@ -687,7 +693,7 @@ export class Hunt {
     this.overlay.night = !!kit.optic.night && !!this.overlay.bino;
 
     // ── звери ──
-    const noise = (pl.speed < 0.3 ? 0 : pl.crouch ? 0.22 : pl.speed > 5 ? 1.4 : 0.62) * kit.quiet + (pl.wade > 0.1 && pl.speed > 0.3 ? 0.3 : 0);
+    const noise = (pl.speed < 0.3 ? 0 : pl.crouch ? 0.22 : pl.speed > 5 ? 1.4 : 0.62) * kit.quiet + (pl.wade > 0.1 && pl.speed > 0.3 ? 0.3 + Math.min(0.5, pl.wade * 0.6) : 0); // вброд — с плеском: по пояс слышно далеко
     const vis = (pl.crouch ? 0.6 : 1) * (pl.speed < 0.3 ? 0.55 : 1) * kit.hide * (pl.perch ? 0.7 : 1);
     const scent = kit.nose * (pl.perch ? 0.45 : 1);
     this.presence = { noise, vis, scent };
@@ -715,7 +721,6 @@ export class Hunt {
       this.flashT -= dt;
       if (this.flashT <= 0) this.flashM.visible = false;
     }
-    if (this.flashL && this.flashL.intensity > 0) this.flashL.intensity = Math.max(0, this.flashL.intensity - dt * 320);
     {
       const al = this.tracerMesh.geometry.attributes.aAlpha;
       let any = false;

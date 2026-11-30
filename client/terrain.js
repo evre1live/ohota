@@ -40,6 +40,7 @@ export const standY = T.standY;
 export const WADE = T.WADE;
 export const blocksAt = T.blocksAt;
 export const canStand = T.canStand;
+export const canWalk = T.canWalk;
 export const MOORINGS = T.MOORINGS;
 export const RENT_DESK = T.RENT_DESK;
 export const BUOYS = T.BUOYS;

@@ -20,6 +20,10 @@ const THIN_AT = 240;
 const THIN_LOW = 95; // «низкое»: с этого расстояния лес прорежен
 const THIN_MID = 190; // «среднее»
 const THIN_KEEP = 0.55;
+// Отражение в воде — вторая отрисовка сцены, и по замеру на Apple M4 две трети её цены — лес: в отражение идут
+// только куски не дальше этого от камеры (дальний лес в зеркале воды — полоска в пару точек высотой).
+const REFL_FAR = 150;
+export const MIRROR_LAYER = 2; // слой, который видит только зеркальная камера (gfx.js, mirrorState)
 
 /** Псевдослучайное число 0…1 по месту: у одной и той же точки всегда одно и то же. */
 export function spot01(x, z, k = 0) {
@@ -146,16 +150,31 @@ export class Scatter {
             im.castShadow = cast;
             im.receiveShadow = true;
             if (layer) im.layers.set(layer);
+            // куски стоят на месте: матрицу мира не пересчитываем каждый кадр (их в сцене сотни)
+            im.matrixAutoUpdate = false;
+            im.matrixWorldAutoUpdate = false;
+            im.updateMatrix();
+            im.updateMatrixWorld(true);
             im.boundingSphere = sphere;
             im.count = 0;
             im.visible = false;
             this.scene.add(im);
             return im;
           });
+        const hi = build(src, mats, shadow);
+        const lo = lodSrc ? build(lodSrc, lodMats, false) : null;
+        // В отражении воды дерево — всегда грубая модель, и только если оно недалеко: у куска с дальними моделями
+        // есть третий набор копий, который видит одна зеркальная камера; подробный и дальний наборы она не видит.
+        let rf = null;
+        if (lo && !layer) {
+          rf = build(lodSrc, lodMats, false);
+          for (const im of rf) im.layers.set(MIRROR_LAYER);
+          for (const im of [...hi, ...lo]) im.layers.set(1);
+        }
         this.chunks.push({
           x: sphere.center.x, z: sphere.center.z, r: sphere.radius, n, near, px, pz, col, hiM, loM, keep, thin: false, flora: sway > 0,
-          hi: build(src, mats, shadow), lo: lodSrc ? build(lodSrc, lodMats, false) : null,
-          state: new Uint8Array(n), mode: -1, nHi: 0, minor, far
+          hi, lo, rf, rst: rf ? new Uint8Array(n) : null, rmode: -1,
+          state: new Uint8Array(n), mode: -1, nHi: 0, minor, far, layer, refl: true
         });
       }
       this.cx = 1e9; // новые копии — разобрать заново
@@ -242,7 +261,63 @@ export class Scatter {
     this.k = k;
     this.cx = cx;
     this.cz = cz;
-    for (const ch of this.chunks) this.split(ch, cx, cz, ch.near * k);
+    for (const ch of this.chunks) {
+      this.split(ch, cx, cz, ch.near * k);
+      if (ch.layer) continue; // и так не в отражении
+      if (ch.rf) {
+        this.mirror(ch, cx, cz);
+        continue;
+      }
+      // кусок без дальних моделей (кусты, камни): в отражении — только пока он недалеко
+      const refl = Math.hypot(ch.x - cx, ch.z - cz) - ch.r < REFL_FAR;
+      if (refl !== ch.refl) {
+        ch.refl = refl;
+        for (const im of ch.hi) im.layers.set(refl ? 0 : 1);
+      }
+    }
+  }
+  /** Какие копии куска видны в отражении воды: грубые модели, и только те, что ближе REFL_FAR. */
+  mirror(ch, cx, cz) {
+    const d = Math.hypot(ch.x - cx, ch.z - cz);
+    const n = ch.n;
+    const st = ch.rst;
+    let mode = ch.mode === -2 || ch.mode === 3 || d - ch.r > REFL_FAR + KEEP ? 0 : d + ch.r < REFL_FAR ? 1 : 2;
+    let changed = false;
+    if (mode !== 2) {
+      if (ch.rmode !== mode) {
+        st.fill(mode);
+        changed = true;
+      }
+    } else {
+      const a2 = REFL_FAR * REFL_FAR;
+      const b2 = (REFL_FAR + KEEP) * (REFL_FAR + KEEP);
+      for (let i = 0; i < n; i++) {
+        const d2 = (ch.px[i] - cx) ** 2 + (ch.pz[i] - cz) ** 2;
+        const on = d2 < (st[i] ? b2 : a2) ? 1 : 0;
+        if (on !== st[i]) {
+          st[i] = on;
+          changed = true;
+        }
+      }
+    }
+    ch.rmode = mode;
+    if (!changed) return;
+    ch.rf.forEach((im, k) => {
+      const from = ch.loM[k];
+      const to = im.instanceMatrix.array;
+      const tc = im.instanceColor.array;
+      let c = 0;
+      for (let i = 0; i < n; i++) {
+        if (!st[i]) continue;
+        for (let j = 0; j < 16; j++) to[c * 16 + j] = from[i * 16 + j];
+        for (let j = 0; j < 3; j++) tc[c * 3 + j] = ch.col[i * 3 + j];
+        c++;
+      }
+      im.count = c;
+      im.visible = c > 0;
+      im.instanceMatrix.needsUpdate = true;
+      im.instanceColor.needsUpdate = true;
+    });
   }
   /** Сколько треугольников сейчас в подробных и дальних копиях — для отладки. */
   stats() {

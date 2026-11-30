@@ -1,6 +1,6 @@
 // Охотник от первого лица: ввод (клавиатура, мышь, геймпад, сенсор), ходьба по долине, шаг крадучись, вышка, камера.
 import * as THREE from 'three';
-import { canStand, blocksAt, standY, deckAt, groundH, SPAWN } from './terrain.js';
+import { canWalk, blocksAt, standY, deckAt, groundH, SPAWN } from './terrain.js';
 import { clamp, damp } from './util.js';
 import { settings } from './profile.js';
 
@@ -232,7 +232,7 @@ export class Player {
   /** Можно ли стоять в точке: на вышке — только на галерее вокруг будки. */
   can(x, z, skip = null) {
     const p = this.perch;
-    if (!p) return canStand(x, z, skip);
+    if (!p) return canWalk(x, z, skip);
     const d = Math.max(Math.abs(x - p.x), Math.abs(z - p.z));
     return d <= p.half && d >= p.cab;
   }
@@ -255,15 +255,23 @@ export class Player {
       mx /= len;
       mz /= len;
     }
-    // по колено в воде идём медленнее
+    // Вода: реку можно перейти вброд где угодно. По щиколотку — почти как по земле, по колено — шагом, по пояс —
+    // еле-еле; бежать и красться в воде нельзя.
     this.wade = this.perch || this.onDeck ? 0 : Math.max(0, -groundH(this.x, this.z));
+    if (this.wade > 0.42 && this.crouch) this.crouch = false;
     // бежим только вперёд и вбок; пятясь, крадучись и с карабином у плеча — шагом
-    const running = input.sprint && !this.crouch && this.slow > 0.9 && !this.perch && mz > 0.3 && len > 0.5;
-    const max = (this.crouch ? SNEAK : running ? RUN : WALK * this.slow) * (1 - Math.min(0.55, this.wade * 0.9));
-    this.run = damp(this.run, running && canMove ? 1 : 0, 7, dt);
-    this.crouchK = damp(this.crouchK, this.crouch ? 1 : 0, 9, dt);
+    const running = input.sprint && !this.crouch && this.slow > 0.9 && !this.perch && mz > 0.3 && len > 0.5 && this.wade < 0.3;
+    let max = (this.crouch ? SNEAK : running ? RUN : WALK * this.slow) * (1 - Math.min(0.6, this.wade * 0.62));
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
+    if (len > 0.01 && !this.perch && !this.onDeck) {
+      // в гору по крутому склону — медленнее (до половины шага)
+      const ux = (mx * cos - mz * sin) / len, uz = (-mx * sin - mz * cos) / len;
+      const rise = (groundH(this.x + ux * 0.7, this.z + uz * 0.7) - groundH(this.x, this.z)) / 0.7;
+      if (rise > 0.45) max *= 1 - Math.min(0.5, (rise - 0.45) * 1.1);
+    }
+    this.run = damp(this.run, running && canMove ? 1 : 0, 7, dt);
+    this.crouchK = damp(this.crouchK, this.crouch ? 1 : 0, 9, dt);
     const vx = (mx * cos - mz * sin) * max;
     const vz = (-mx * sin - mz * cos) * max;
     let moved = false;
@@ -281,7 +289,7 @@ export class Player {
         // Пока не вышли, эта преграда не считается (иначе охотник застрял бы на месте); вышли — обратно не войти.
         const inside = this.perch ? null : blocksAt(this.x, this.z);
         if (inside) {
-          if (!canStand(this.x + ax, this.z + az, inside)) return 0;
+          if (!canWalk(this.x + ax, this.z + az, inside)) return 0;
           this.x += ax;
           this.z += az;
           return 1;
@@ -299,12 +307,33 @@ export class Player {
       };
       const dx = vx * dt;
       const dz = vz * dt;
+      const tx = this.x + dx;
+      const tz = this.z + dz;
       const k = step(dx, dz);
       if (k < 1) {
         const r = 1 - k;
-        if (Math.abs(dx) > 1e-6) step(dx * r, 0);
-        if (Math.abs(dz) > 1e-6) step(0, dz * r);
-      }
+        const dl = Math.hypot(dx, dz) || 1;
+        // Круглая преграда (ствол, валун) — обходим по касательной, а не упираемся: в лоб идём в ту сторону, куда
+        // уже начали обходить (иначе на оси преграды охотника дёргало бы влево-вправо). Преграду ищем в той точке,
+        // куда не пустило: вскользь она задевает путь краем, и проба «чуть впереди» её не находила.
+        const hit = this.perch ? null : blocksAt(tx, tz);
+        const c = hit && hit.find((b) => b.r);
+        let slid = false;
+        if (c) {
+          let ox = this.x - c.x, oz = this.z - c.z;
+          const ol = Math.hypot(ox, oz) || 1;
+          ox /= ol;
+          oz /= ol;
+          const dot = (-oz * dx + ox * dz) / dl;
+          if (Math.abs(dot) > 0.2 || !this.slideSide) this.slideSide = dot >= 0 ? 1 : -1;
+          const L = dl * r * 0.9;
+          slid = step(-oz * this.slideSide * L + ox * 0.004, ox * this.slideSide * L + oz * 0.004) > 0.5;
+        }
+        if (!slid) {
+          if (Math.abs(dx) > 1e-6) step(dx * r, 0);
+          if (Math.abs(dz) > 1e-6) step(0, dz * r);
+        }
+      } else this.slideSide = 0;
       moved = Math.hypot(this.x - x0, this.z - z0) > Math.hypot(dx, dz) * 0.2;
     }
     this.speed = damp(this.speed, moved ? Math.hypot(vx, vz) : 0, 12, dt);

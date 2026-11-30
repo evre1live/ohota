@@ -81,3 +81,36 @@ test('звери: места и распорядок', () => {
   assert.ok(p && p.length > 5);
   for (const [x, z] of p) assert.ok(groundH(x, z) > -0.75, 'путь не идёт по глубокой воде');
 });
+
+test('река: охотник переходит её вброд где угодно между водопадом и озером, зверю — только бродом', async () => {
+  const { RIVER, canWalk, WADE, WADE_HUNTER } = await import('../shared/ridge.js');
+  let dist = 0, n = 0, hunter = 0, beast = 0, deepest = 0;
+  for (let i = 1; i < RIVER.length; i++) {
+    const [x0, z0] = RIVER[i - 1], [x1, z1] = RIVER[i];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    for (let s = 0; s < L; s += 2) {
+      const at = dist + s;
+      if (at < 60 || at > 460) continue; // у водопада — омут и скалы, в конце — озеро
+      const t = s / L;
+      const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+      const nx = -(z1 - z0) / L, nz = (x1 - x0) / L;
+      let okH = true, okB = true;
+      for (let d = -40; d <= 40; d += 0.5) {
+        const px = x + nx * d, pz = z + nz * d;
+        deepest = Math.max(deepest, -groundH(px, pz));
+        if (!canWalk(px, pz)) okH = false;
+        if (!canStand(px, pz)) okB = false;
+      }
+      n++;
+      if (okH) hunter++;
+      if (okB) beast++;
+    }
+    dist += L;
+  }
+  assert.ok(n > 150);
+  assert.equal(hunter, n, `охотник переходит реку в любом месте: ${hunter} из ${n} сечений`);
+  assert.ok(beast > 0 && beast < n * 0.2, `зверь — только у брода: ${beast} из ${n}`);
+  assert.ok(deepest < WADE_HUNTER && deepest > WADE, `русло по пояс: ${deepest.toFixed(2)} м`);
+  // в озеро по пояс зайти можно, дальше — глубоко
+  assert.ok(!canWalk(LAKE.x, LAKE.z) && canWalk(LAKE.x, LAKE.z - LAKE.r - 2));
+});
