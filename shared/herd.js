@@ -18,6 +18,7 @@ export const SP_INDEX = Object.fromEntries(ANIMALS.map((a, i) => [a.id, i]));
 export const AF = { wounded: 1, called: 2, blood: 4 };
 const GUN_FLEE = 260; // выстрел срывает с места всё зверьё в этом радиусе, м
 const GUN_HEAR = 420; // дальше — только настораживает
+const SOUND = 340; // скорость звука, м/с: выстрел доходит до зверя не сразу
 const TRACK_MAX = 900;
 const TRACK_LIFE = 30 * 60; // след держится полчаса
 const CARCASS_LIFE = 12 * 60;
@@ -156,6 +157,7 @@ export class Herd {
   constructor(seed, hour = 6.4) {
     this.r = rng(hashStr(String(seed) + ':herd'));
     this.T = 0;
+    this.heard = []; // выстрелы, которые ещё «летят» до зверей: { an, x, z, at, flee }
     this.hour = hour;
     this.list = []; // все звери
     this.byId = new Map();
@@ -212,15 +214,30 @@ export class Herd {
   }
 
   // ── команды охотников ──
-  /** Выстрел: грохот слышит вся долина. */
+  /**
+   * Выстрел: грохот слышит вся долина — но не сразу. Звук идёт 340 м/с, пуля вдвое быстрее: зверь срывается, когда
+   * выстрел до него докатился (heard разбирает step). Раньше стадо бросалось бежать в тот же миг, ещё до прилёта
+   * пули, и точный выстрел с полусотни метров уходил в бок или мимо.
+   */
   shot(x, z) {
     for (const an of this.list) {
       if (an.st === ST.dead || an.gone) continue;
       const d = Math.hypot(an.x - x, an.z - z);
-      if (d < GUN_FLEE) this.scare(an, x, z, 1.3);
-      else if (d < GUN_HEAR) {
+      if (d < GUN_HEAR) this.heard.push({ an, x, z, at: this.T + d / SOUND, flee: d < GUN_FLEE });
+    }
+  }
+  /** Докатившиеся выстрелы: ближние звери срываются, дальние настораживаются. */
+  hearShots(T) {
+    for (let i = this.heard.length - 1; i >= 0; i--) {
+      const h = this.heard[i];
+      if (T < h.at) continue;
+      this.heard.splice(i, 1);
+      const an = h.an;
+      if (an.st === ST.dead || an.gone) continue;
+      if (h.flee) this.scare(an, h.x, h.z, 1.3);
+      else {
         an.alarm = Math.max(an.alarm, 0.7);
-        an.threat = { x, z };
+        an.threat = { x: h.x, z: h.z };
       }
     }
   }
@@ -347,6 +364,7 @@ export class Herd {
    */
   step(dt, T, hour, players, wx, wind) {
     this.T = T;
+    if (this.heard.length) this.hearShots(T);
     this.hour = hour;
     this.players = players;
     this.wx = wx || this.wx;

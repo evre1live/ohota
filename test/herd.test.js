@@ -71,6 +71,9 @@ test('стадо: выстрел, попадание, трофей', () => {
   const me = [{ id: 7, x: bull.x + 80, z: bull.z, noise: 0, vis: 0.3, scent: 0.2 }];
   h.players = me;
   h.shot(me[0].x, me[0].z);
+  // звук идёт 340 м/с: в первый миг (пуля уже долетела) стадо ещё стоит, через полсекунды — срывается
+  assert.notEqual(h.groups[0].mode, 'flee', 'до прихода звука стадо стоит: пуля быстрее грохота');
+  run(h, 0.5, 6.4, me);
   assert.equal(h.groups[0].mode, 'flee', 'грохот срывает стадо');
   assert.equal(h.hit(99999, 'heart', 'rifle1', 80, 7, 'Финч').ok, false);
   const r = h.hit(bull.id, 'heart', 'rifle1', 80, 7, 'Финч');
