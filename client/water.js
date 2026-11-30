@@ -174,7 +174,7 @@ function depthTexture(B, w, h, floor = groundH) {
 }
 // всё море и дальние острова за его краем — грубее: шаг около 2,5 м
 const SEA_B = { x0: WORLD.x0 - 60, x1: WORLD.x1 + 60, z0: WORLD.z0 - 60, z1: WORLD.z1 + 60 };
-const FB = SEA_B; // дальних островов в долине нет
+const FAR = SEA_B; // дальних островов в долине нет: грубая карта глубин — та же долина с запасом
 const farFloor = groundH;
 const boundsVec = (B) => new THREE.Vector4(B.x0, B.z0, 1 / (B.x1 - B.x0), 1 / (B.z1 - B.z0));
 // глубина в точке: в бухте — по подробной карте, дальше — по грубой, у границы плавный переход
