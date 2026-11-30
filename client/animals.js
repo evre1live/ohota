@@ -510,19 +510,23 @@ export class Animals {
       ld.set(d.x * c + d.z * s, d.y, -d.x * s + d.z * c);
       const Z = zonesOf(b);
       let zone = null, t = -1;
-      const tHead = hitCapsule(lo, ld, Z.head, len);
-      const tNeck = hitCapsule(lo, ld, Z.neck, len);
-      const tBody = hitCapsule(lo, ld, Z.body, len);
-      const tHeart = hitCapsule(lo, ld, Z.heart, len);
+      // Зону ищем по всему пути пули сквозь зверя, а не только до конца её шага за этот кадр: иначе пуля, вошедшая
+      // в корпус у самого конца шага, «не доставала» до сердца и засчитывалась в корпус. Попадание в этом кадре —
+      // если до входа она успела долететь (t ≤ len).
+      const reach = len + b.a.L * 2 + 1;
+      const tHead = hitCapsule(lo, ld, Z.head, reach);
+      const tNeck = hitCapsule(lo, ld, Z.neck, reach);
+      const tBody = hitCapsule(lo, ld, Z.body, reach);
+      const tHeart = hitCapsule(lo, ld, Z.heart, reach);
       if (tHead >= 0) (zone = 'head'), (t = tHead);
       if (tNeck >= 0 && (t < 0 || tNeck < t - 0.05)) (zone = 'neck'), (t = tNeck);
       if (tBody >= 0 && (t < 0 || tBody < t)) (zone = tHeart >= 0 ? 'heart' : 'body'), (t = tBody);
       else if (tHeart >= 0 && t < 0) (zone = 'heart'), (t = tHeart);
       if (t < 0) for (const leg of Z.legs) {
-        const tl = hitCapsule(lo, ld, leg, len);
+        const tl = hitCapsule(lo, ld, leg, reach);
         if (tl >= 0 && (t < 0 || tl < t)) (zone = 'leg'), (t = tl);
       }
-      if (t >= 0 && (!best || t < best.t)) best = { b, zone, t };
+      if (t >= 0 && t <= len && (!best || t < best.t)) best = { b, zone, t };
     }
     if (best) best.point = new THREE.Vector3(o.x + d.x * best.t, o.y + d.y * best.t, o.z + d.z * best.t);
     return best;

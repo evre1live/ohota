@@ -218,20 +218,32 @@ export class Herd {
    * Выстрел: грохот слышит вся долина — но не сразу. Звук идёт 340 м/с, пуля вдвое быстрее: зверь срывается, когда
    * выстрел до него докатился (heard разбирает step). Раньше стадо бросалось бежать в тот же миг, ещё до прилёта
    * пули, и точный выстрел с полусотни метров уходил в бок или мимо.
+   * Стадо срывается разом (flee — на всю группу), поэтому и слышит разом: когда грохот дошёл до самого дальнего из
+   * своих. Иначе ближний к стрелку зверь поднимал бы стадо раньше, чем пуля долетит до дальнего.
+   * T — миг выстрела по часам долины. Его передаёт тот, кто стрелял: this.T — время прошлого шага стада, оно
+   * отстаёт на долю шага (0,1 с), а на тридцати метрах это уже весь путь звука.
    */
-  shot(x, z) {
+  shot(x, z, T = this.T) {
+    const far = new Map(); // стадо → расстояние до самого дальнего, кто слышит
+    const hear = [];
     for (const an of this.list) {
       if (an.st === ST.dead || an.gone) continue;
       const d = Math.hypot(an.x - x, an.z - z);
-      if (d < GUN_HEAR) this.heard.push({ an, x, z, at: this.T + d / SOUND, flee: d < GUN_FLEE });
+      if (d >= GUN_HEAR) continue;
+      hear.push(an, d);
+      if (d > (far.get(an.g) || 0)) far.set(an.g, d);
     }
+    for (let i = 0; i < hear.length; i += 2) this.heard.push({ an: hear[i], x, z, at: T + far.get(hear[i].g) / SOUND, flee: hear[i + 1] < GUN_FLEE });
   }
   /** Докатившиеся выстрелы: ближние звери срываются, дальние настораживаются. */
   hearShots(T) {
-    for (let i = this.heard.length - 1; i >= 0; i--) {
+    let keep = 0;
+    for (let i = 0; i < this.heard.length; i++) {
       const h = this.heard[i];
-      if (T < h.at) continue;
-      this.heard.splice(i, 1);
+      if (T < h.at) {
+        this.heard[keep++] = h;
+        continue;
+      }
       const an = h.an;
       if (an.st === ST.dead || an.gone) continue;
       if (h.flee) this.scare(an, h.x, h.z, 1.3);
@@ -240,6 +252,7 @@ export class Herd {
         an.threat = { x: h.x, z: h.z };
       }
     }
+    this.heard.length = keep;
   }
   /**
    * Попадание. zone — куда; rifleId — из чего; dist — с какого расстояния; by — id стрелка, name — его имя.

@@ -303,7 +303,7 @@ export class Hunt {
     g.rumble(90, 0.9);
     this.lastShotAt = this.T;
     // грохот: зверьё срывается по всей округе
-    if (this.herd) this.herd.shot(v1.x, v1.z);
+    if (this.herd) this.herd.shot(v1.x, v1.z, this.T);
     else this.send('shot', { x: Math.round(v1.x), z: Math.round(v1.z) });
     g.ev('shot', { x: Math.round(v1.x), z: Math.round(v1.z), r: r.id });
     // следующий патрон: затвор или перезарядка

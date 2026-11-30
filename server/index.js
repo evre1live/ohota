@@ -540,7 +540,7 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
         if (!info.ev() || p.mode !== 'world' || !p.st) return;
         const h = roomHerd(room);
         const id = Number(msg.id) | 0;
-        if (msg.a === 'shot') h.shot(p.st[0], p.st[2]);
+        if (msg.a === 'shot') h.shot(p.st[0], p.st[2], valley(room).T);
         else if (msg.a === 'hit') {
           const zone = HIT_ZONES[msg.zone] ? msg.zone : 'body';
           const rifle = ITEMS[p.card.rifle] && ITEMS[p.card.rifle].cat === 'rifle' ? p.card.rifle : 'rifle1';
