@@ -53,7 +53,7 @@ if (!watch) {
       if (fs.statSync(full).isDirectory()) walk(full);
       else {
         const rel = '/' + path.relative(pub, full).split(path.sep).join('/');
-        if (rel === '/sw.js' || /^\/dev\./.test(rel)) continue; // dev.* — страница для проверок мира, в игру не входит
+        if (rel === '/sw.js' || rel === '/og.jpg' || /^\/dev\./.test(rel)) continue; // dev.* — страница для проверок мира; og.jpg — картинка для ссылки, игре не нужна
         files[rel] = crypto.createHash('sha1').update(fs.readFileSync(full)).digest('hex').slice(0, 12);
       }
     }
