@@ -884,11 +884,11 @@ export class Gfx {
         this.wsceneOk = false;
       }
     }
-    // 1) сцена. В кадре с отражением тени не перерисовываем (берутся прошлого кадра): солнце стоит на месте, а так
-    // тяжёлый кадр выходит легче — ход ровнее.
+    // 1) сцена. Тени перерисовываются через кадр, а в кадре с отражением — никогда (берутся прошлого кадра): солнце
+    // стоит на месте, тень зверя или качающейся кроны на шестидесятую долю секунды позже не заметить, а кадр легче.
     r.setRenderTarget(p.scene);
     const shadowAuto = r.shadowMap.autoUpdate;
-    if (mirrored && this.frame > 4) r.shadowMap.autoUpdate = false;
+    if (this.frame > 4 && (mirrored || this.frame & 1)) r.shadowMap.autoUpdate = false;
     r.render(scene, camera);
     r.shadowMap.autoUpdate = shadowAuto;
     // 2) свечение: яркое → вниз по слоям → обратно вверх, собирая слои
