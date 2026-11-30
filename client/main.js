@@ -34,7 +34,7 @@ import { itemIcon, animalIcon, modelShot } from './icons.js';
 
 const MENU_HOUR = 18.2; // который час на главном экране: золотой час над долиной
 const TITLE_A = 3.4; // с какой стороны смотрим на кордон на главном экране (угол дуги, рад)
-const CALIB_V = 2; // версия правил подбора качества: сменились пороги — запомненный итог не годится
+const CALIB_V = 3; // версия правил подбора качества: сменились пороги — запомненный итог не годится
 const v3 = new THREE.Vector3();
 const v4 = new THREE.Vector3();
 const VENDOR = LOC.vendor || ['Тихо в долине. Самое время.'];
@@ -1419,12 +1419,34 @@ class Game {
     this.gfx.render(this.scene, this.camera, this.world.exposure);
   }
   /** Цена кадра, мс: рисуем кадр и ждём, пока видеокарта его закончит. */
-  async frameCost(n = 8, warm = 3) {
+  /**
+   * settle — сначала гонять кадры, пока цена не перестанет падать. Видеокарта разгоняется не сразу: по замерам на
+   * Apple M4 первые десятки кадров после простоя идут в полтора раза дольше установившихся (22 мс против 14), и
+   * подбор качества по «холодным» кадрам уводил машину на ступень ниже, чем она тянет.
+   */
+  async frameCost(n = 8, warm = 3, settle = false) {
     const gl = this.gfx.renderer.getContext();
     const px = new Uint8Array(4);
     const ms = [];
     const manual = this.manual;
     this.manual = true;
+    if (settle) {
+      let prev = Infinity;
+      for (let round = 0; round < 9; round++) {
+        const b = [];
+        for (let i = 0; i < 6; i++) {
+          const t = performance.now();
+          if (this.noRender) window.__render = true;
+          this.frame(t);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          b.push(performance.now() - t);
+        }
+        await yieldNow();
+        const m = b.sort((x, y) => x - y)[3];
+        if (m > prev * 0.94) break; // больше не дешевеет
+        prev = m;
+      }
+    }
     for (let i = 0; i < n + warm; i++) {
       const t = performance.now();
       if (this.noRender) window.__render = true;
@@ -1455,12 +1477,14 @@ class Game {
       }
       g.setRefl(tier === 'high' ? r : refl);
     };
-    // меряем на виде, который тяжелее главного экрана: опушка у пади, лес и река в кадре
-    this.camOverride = { p: [-70, groundH(-70, 26) + 2.4, 26], t: [-112, 6, -60], fov: 66 };
+    // Меряем на самом тяжёлом из обычных видов: берег Рябинки, вдоль реки — вода, лес по обоим берегам. Здесь работают
+    // и отражение, и копия кадра для воды (с прежней точки, от опушки, до реки было 66 м: отражение не снималось вовсе,
+    // и его цену замер не видел).
+    this.camOverride = { p: [-18, groundH(-18, 26) + 2.2, 26], t: [22, 1.2, -38], fov: 66 };
     let res;
     try {
       const start = saved ? { tier: saved.tier, refl: saved.refl === false ? 0 : saved.refl === true ? 2 : saved.refl } : { tier: top };
-      res = await pickQuality({ start, top, refl, cost: async (tier, r) => (await set(tier, r), this.frameCost(10, 4)) });
+      res = await pickQuality({ start, top, refl, cost: async (tier, r) => (await set(tier, r), this.frameCost(12, 4, true)) });
       await set(res.tier, res.refl);
     } finally {
       this.camOverride = null;
