@@ -21,7 +21,7 @@ import { UI } from './ui.js';
 import { loadProfile, saveProfile, saveProfileNow, lockProfile, hooks as profileHooks, settings, saveSettings, session } from './profile.js';
 import { Cloud } from './cloud.js';
 import { S, FLAG, markColor } from './proto.js';
-import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, cordonAt, groundH, MEADOW, LAKE } from './terrain.js';
+import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, cordonAt, groundH, MEADOW, LAKE, riverD, lakeD } from './terrain.js';
 import { SITES } from './scenery.js';
 import { LOC_ID, LOC } from './loc/id.js';
 import { ITEMS, ANIMAL_BY_ID, clockHours, fmtCoins } from '../shared/data.js';
@@ -1189,6 +1189,13 @@ class Game {
       const seed = hashStr(this.seed);
       schools.update(seed, Math.max(0, T));
       this.fauna.update(dt, tw, Math.max(0, T), seed, cam, { light: wu.uLight.value, night: this.world.night, rain: this.world.wx.rain, sun: clamp(wu.uGlitter.value, 0, 1), sunCol: wu.uSunCol.value, water: wu.uShallow.value, fx: this.fx }, schools.centers);
+    }
+    {
+      // отражение мира в воде рисуем, только когда вода рядом: у реки и озера. С вышки и из леса его не разглядеть,
+      // а стоит оно второй отрисовки всей долины
+      const c = cam.position;
+      const near = c.y < 15 && (riverD(c.x, c.z) < 55 || lakeD(c.x, c.z) > -75);
+      this.gfx.reflGate = near ? 1 : 0;
     }
     this.gfx.atmo = this.world.atmo; // воздух и лучи солнца — в итоговый проход (gfx.js)
     this.gfx.dof = 0;

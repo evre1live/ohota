@@ -765,11 +765,20 @@ export class Gfx {
     // Выборка идёт по матрице того кадра, в котором отражение снято, так что при повороте камеры оно не «плывёт».
     this.frame = (this.frame || 0) + 1;
     camera.updateWorldMatrix(true, false);
-    if (W && !this.reflect) W.uReflK.value = 0;
-    else if (W && (this.frame & 1 || !this.reflOk || this.reflectionStale(camera))) {
-      this.reflOk = this.renderReflection(scene, camera);
-      W.uRefl.value = p.refl.texture;
-      W.uReflK.value = this.reflOk ? 1 : 0;
+    // reflGate (ставит игра): 1 — вода рядом, отражение нужно; 0 — воды в кадре нет или она далеко внизу: второй раз
+    // сцену не рисуем. Переход плавный, чтобы отражение не «выключалось» на глазах.
+    const gate = this.reflGate ?? 1;
+    this.reflFade = (this.reflFade ?? gate) + (gate - (this.reflFade ?? gate)) * 0.07;
+    if (Math.abs(this.reflFade - gate) < 0.01) this.reflFade = gate;
+    if (W && (!this.reflect || this.reflFade <= 0)) {
+      W.uReflK.value = 0;
+      this.reflOk = false;
+    } else if (W) {
+      if (this.frame & 1 || !this.reflOk || this.reflectionStale(camera)) {
+        this.reflOk = this.renderReflection(scene, camera);
+        W.uRefl.value = p.refl.texture;
+      }
+      W.uReflK.value = this.reflOk ? this.reflFade : 0;
     }
     const pass = (mat, target) => {
       p.quad.material = mat;

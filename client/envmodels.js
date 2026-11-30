@@ -44,11 +44,13 @@ export const envState = () => ({ ...state, lit: lits.length, glowing: lits.reduc
 const GREY = (k) => ({ r: k, g: k, b: k });
 // как рисуются копии камней: rock — вблизи поверх текстуры мелкий рисунок камня (surface.js)
 const ROCK_OPT = {
-  'env-rock1': { cell: 104, near: 45, vary: 0.3, tint: GREY(1.25), rock: true },
+  'env-rock1': { cell: 104, near: 16, vary: 0.3, tint: GREY(1.25), rock: true },
   'env-rock2': { cell: 400, near: 1e5, vary: 0.2, tint: GREY(1.45), rock: true },
   'env-rock3': { cell: 400, near: 1e5, vary: 0.2, tint: GREY(1.42), rock: true },
-  'env-cliff1': { cell: 130, near: 140, vary: 0.25, tint: GREY(1.0), rock: true },
-  'env-cliff2': { cell: 130, near: 140, vary: 0.25, tint: GREY(1.15), rock: true }
+  // утёсы закрывают все крутые склоны долины (их больше тысячи), а подробная модель — пять тысяч треугольников:
+  // подробны только те, что в нескольких шагах
+  'env-cliff1': { cell: 200, near: 12, far: 480, vary: 0.25, tint: GREY(1.0), rock: true },
+  'env-cliff2': { cell: 200, near: 12, far: 480, vary: 0.25, tint: GREY(1.15), rock: true }
 };
 // россыпь по рельефу (decor.js): глыбы на склонах — подробные издалека (их видно с воды), мелочь — только рядом.
 // Куски сетки крупные: моделей много, и с мелкими кусками вызовов отрисовки на «низком» становилось больше бюджета
@@ -56,8 +58,8 @@ const ROCK_OPT = {
 const ONE = { cell: 8000, shift: 4000 };
 const DECOR_OPT = {
   // камень: цвет и яркость — камень локации (stone.js)
-  crag: { cell: 200, near: 26, far: 460, vary: 0.25, rock: true },
-  'env-granite': { cell: 220, near: 55, vary: 0.25, rock: true },
+  crag: { cell: 200, near: 9, far: 460, vary: 0.25, rock: true }, // подробная скала — пять тысяч треугольников: только та, у которой стоим
+  'env-granite': { cell: 220, near: 11, far: 460, vary: 0.25, rock: true },
   'env-coral': { cell: 220, near: 60, vary: 0.2, rock: true },
   'env-shore': { cell: 220, near: 45, vary: 0.25, rock: true },
   // мелочь (minor): на «низком» её нет, как и пучков травы
@@ -282,7 +284,12 @@ const ARROWS = [
  */
 export function upgradeEnv(scene) {
   const scatter = new Scatter(scene, { lite: isTouch() });
-  const has = (id) => !!modelInfo(id);
+  // модель есть в списке — или целиком заменена моделями набора долины (kit.js): своего файла у неё тогда может и не быть
+  const has = (id) => {
+    if (modelInfo(id)) return true;
+    const sw = kitSwap(id);
+    return !!sw && sw.use.every(([vid]) => !!modelInfo(vid));
+  };
   const fail = () => {};
   // замена из набора локации (kit.js): есть, если все её модели собраны
   const swapped = (id) => {

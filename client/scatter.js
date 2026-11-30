@@ -17,6 +17,8 @@ const KEEP = 6; // подробная копия остаётся подробн
 const STEP = 2; // пересчитываем, когда камера ушла на столько метров
 // На «низком» качестве (телефоны) дальние куски леса реже: дальше THIN_AT метров рисуется только доля THIN_KEEP копий
 const THIN_AT = 240;
+const THIN_LOW = 95; // «низкое»: с этого расстояния лес прорежен
+const THIN_MID = 190; // «среднее»
 const THIN_KEEP = 0.55;
 
 /** Псевдослучайное число 0…1 по месту: у одной и той же точки всегда одно и то же. */
@@ -151,7 +153,7 @@ export class Scatter {
             return im;
           });
         this.chunks.push({
-          x: sphere.center.x, z: sphere.center.z, r: sphere.radius, n, near, px, pz, col, hiM, loM, keep, thin: false,
+          x: sphere.center.x, z: sphere.center.z, r: sphere.radius, n, near, px, pz, col, hiM, loM, keep, thin: false, flora: sway > 0,
           hi: build(src, mats, shadow), lo: lodSrc ? build(lodSrc, lodMats, false) : null,
           state: new Uint8Array(n), mode: -1, nHi: 0, minor, far
         });
@@ -176,9 +178,12 @@ export class Scatter {
     // 1 — весь кусок подробный, 0 — весь дальний, 2 — граница проходит по куску: смотрим каждую копию
     // far — дальше этого копии не рисуются вовсе (мелочь на большой локации): 3 — весь кусок спрятан
     const farD = ch.far || 0;
-    const mode = farD && d - ch.r > farD + KEEP ? 3 : farD && d + ch.r > farD ? 2 : !ch.lo || d + ch.r < near ? 1 : d - ch.r > far ? 0 : 2;
-    // телефон: дальний кусок леса прорежен
-    const thin = !!ch.lo && detail.lod < 0.5 && d - ch.r > THIN_AT;
+    // На «низком» и «среднем» качестве дальний лес реже: дальше thinD метров рисуется только часть деревьев (keep).
+    // Считаем по каждому дереву, а не по куску: куски здесь большие (вся долина — несколько кусков на породу).
+    const thinD = ch.lo && ch.keep && ch.flora ? (detail.lod < 0.5 ? THIN_LOW : detail.lod < 0.9 ? THIN_MID : 0) : 0; // только лес: скалы закрывают склоны без прорех
+    let mode = farD && d - ch.r > farD + KEEP ? 3 : farD && d + ch.r > farD ? 2 : !ch.lo || d + ch.r < near ? 1 : d - ch.r > far ? 0 : 2;
+    if (thinD && mode === 0 && d + ch.r > thinD) mode = 2;
+    const thin = false;
     let changed = ch.mode < 0 || thin !== ch.thin;
     ch.thin = thin;
     if (mode !== 2) {
@@ -195,6 +200,7 @@ export class Scatter {
         const d2 = (ch.px[i] - cx) ** 2 + (ch.pz[i] - cz) ** 2;
         let hi = !ch.lo || d2 < (st[i] === 1 ? f2 : n2) ? 1 : 0;
         if (farD && d2 > (st[i] === 2 ? h0 : h1)) hi = 2; // спрятанная копия возвращается чуть ближе, чем пропадает
+        else if (thinD && !ch.keep[i] && d2 > (st[i] === 2 ? (thinD - KEEP) ** 2 : thinD * thinD)) hi = 2;
         if (hi !== st[i]) {
           st[i] = hi;
           changed = true;
