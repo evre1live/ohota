@@ -227,7 +227,8 @@ export class UI {
       const pt = (a, r) => `${(50 + r * Math.sin((a * Math.PI) / 180)).toFixed(2)} ${(50 - r * Math.cos((a * Math.PI) / 180)).toFixed(2)}`;
       return `M${pt(a0, 15.5)}L${pt(a0, 49)}A49 49 0 0 1 ${pt(a1, 49)}L${pt(a1, 15.5)}A15.500 15.500 0 0 0 ${pt(a0, 15.5)}Z`;
     };
-    const item = (tool, id, x, y) => `<div class="wi" style="left:${x}%;top:${y}%;transform:translate(-50%,-50%)"><img src="${itemIcon(id)}" alt="" style="${o.sel === tool ? '' : SILH}"></div>`;
+    // значки — кремовые силуэты, как в поясе; бинокль рисованный: его силуэт с модели не читается
+    const item = (tool, id, x, y) => `<div class="wi w-${tool}" style="left:${x}%;top:${y}%;transform:translate(-50%,-50%)">${tool === 'bino' ? I.bino : `<img src="${itemIcon(id)}" alt="" style="${SILH}">`}</div>`;
     b.innerHTML = `<svg viewBox="0 0 100 100"><path class="sec ${o.sel === 'rifle' ? 'on' : ''}" d="${sec(240, 360)}"/><path class="sec ${o.sel === 'bino' ? 'on' : ''}" d="${sec(0, 120)}"/><path class="sec ${o.sel === 'call' ? 'on' : ''}" d="${sec(120, 240)}"/><circle class="hub" cx="50" cy="50" r="15.500"/></svg>
       ${item('rifle', eq.rifle, 22, 35)}${item('bino', eq.optic, 78, 35)}${item('call', eq.call, 50, 82)}
       <div class="wl">${TOOL_NAME[o.sel]}</div><div class="wk">Отпустите <kbd>G</kbd> — взять в руки</div>`;
@@ -307,11 +308,15 @@ export class UI {
     let ticks = '';
     if (r) {
       const up = (0.5 * 9.81 * (100 / r.v) ** 2) / 100;
-      for (const d of [200, 300]) {
+      let last = cy;
+      for (const d of [200, 300, 400, 500]) {
         const tf = d / (r.v * (1 - 0.19 * (d / r.v))); // с поправкой на торможение пули
         const ang = (0.5 * 9.81 * tf * tf) / d - up;
         const y = cy + (ang / fov) * H;
-        if (y < cy + R * 0.8) ticks += `<path d="M${cx - 9} ${y}H${cx + 9}" stroke="#0b0b0b" stroke-width="1.6"/><text x="${cx + 15}" y="${y + 4}" font-size="12" fill="#0b0b0b" font-family="Oswald,sans-serif">${d}</text>`;
+        // метка слишком близко к перекрестию или к соседней только пачкает сетку — на малой кратности остаются дальние
+        if (y - last < 13 || y > cy + R * 0.8) continue;
+        last = y;
+        ticks += `<path d="M${cx - 9} ${y}H${cx + 9}" stroke="#0b0b0b" stroke-width="1.6"/><text x="${cx + 15}" y="${y + 4}" font-size="12" fill="#0b0b0b" font-family="Oswald,sans-serif">${d}</text>`;
       }
     }
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><radialGradient id="sg" cx="${cx}" cy="${cy}" r="${R}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".88" stop-color="#000" stop-opacity="0"/><stop offset=".965" stop-color="#000" stop-opacity=".82"/><stop offset="1" stop-color="#000"/></radialGradient>

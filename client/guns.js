@@ -44,9 +44,9 @@ function woodMat(color) {
   if (!matCache.has(key)) matCache.set(key, withSky(new THREE.MeshStandardMaterial({ map: woodTex(color), roughness: 0.46, metalness: 0 }), 0.34, 0.1));
   return matCache.get(key);
 }
-function steelMat(color, rough = 0.36) {
-  const key = 's' + color + rough;
-  if (!matCache.has(key)) matCache.set(key, withSky(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.82 }), 0.95, 0.1));
+function steelMat(color, rough = 0.36, sky = 0.95) {
+  const key = 's' + color + rough + (sky === 0.95 ? '' : '/' + sky);
+  if (!matCache.has(key)) matCache.set(key, withSky(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.82 }), sky, 0.1));
   return matCache.get(key);
 }
 function plainMat(color, rough = 0.8, metal = 0) {
@@ -101,7 +101,8 @@ export function buildRifle(id) {
   // затыльник
   add(g, zLoft([[0.378, 0.0185, 0.054, -0.072], [0.364, 0.0205, 0.057, -0.072]], 14), plainMat(gold ? '#2a1a12' : '#1d1b1a', 0.9));
   // ствольная коробка и ствол
-  add(g, zCyl(0.0172, 0.0172, 0.075, -0.125, 16), steel, 0, BORE_Y);
+  // коробка — матовая: глаз в прицеле смотрит вдоль неё, и воронёная сталь под таким углом слепила бы небом
+  add(g, zCyl(0.0172, 0.0172, 0.075, -0.125, 16), steelMat(shade(r.metal, -0.18), 0.66, 0.3), 0, BORE_Y);
   add(g, zCyl(0.0125, 0.0125, 0.105, 0.075, 12), dark, 0, BORE_Y); // задок затвора
   const heavy = r.id === 'rifle4' || r.id === 'rifle5';
   const bl = r.id === 'rifle1' ? -0.86 : heavy ? -0.8 : -0.76;

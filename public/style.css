@@ -190,7 +190,8 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:1.7e
 #wheel .sec.on{fill:var(--olive);stroke:var(--lime2);stroke-width:1.1}
 #wheel .hub{fill:#143a30;stroke:rgba(196,220,202,.5);stroke-width:.6}
 #wheel .wi{position:absolute;width:11.4em;height:6.4em;color:var(--cream);display:flex;align-items:center;justify-content:center}
-#wheel .wi svg{width:100%;height:100%;filter:none}
+#wheel .wi svg{width:100%;height:100%;filter:drop-shadow(0 .2em .3em rgba(0,0,0,.4))}
+#wheel .wi.w-bino{width:8.6em;height:5.2em}
 #wheel .wi img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 .2em .3em rgba(0,0,0,.4))}
 #wheel .wl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:600 2.5em/1 var(--disp);color:var(--cream);text-align:center;white-space:nowrap}
 #wheel .wk{position:absolute;left:50%;bottom:-4.4em;transform:translateX(-50%);display:flex;align-items:center;gap:.55em;padding:.4em 1.1em;background:var(--pn2);border:.12em solid var(--edge);border-radius:1.6em;font:500 1.55em var(--disp);white-space:nowrap}
