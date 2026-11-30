@@ -76,6 +76,9 @@ export class UI {
       // значки зверей дорисовались: обновить то, где они показаны
       if (this.panel === 'journal' || this.panel === 'trade' || this.panel === 'bag') this.rerender();
       this.targetKey = '';
+      // карточка трофея уже на экране с пустой картинкой — подставить готовую
+      const pic = $('#trophy').querySelector('img[data-sp]');
+      if (pic) pic.src = animalIcon(pic.dataset.sp);
     };
     addEventListener('resize', () => (this.scopeKey = ''));
   }
@@ -200,7 +203,9 @@ export class UI {
     const key = `${o.tool}|${o.mag}|${o.ammo}|${Math.ceil(o.cool)}|${o.rifle.id}|${o.optic.id}|${o.call.id}`;
     if (key === this.hotKey) return;
     this.hotKey = key;
-    const slot = (n, tool, extra = '') => `<div class="slot ${o.tool === tool ? 'on' : ''}"><span class="n">${n}</span><span class="si">${I[TOOL_ICON[tool]]}</span>${extra}</div>`;
+    // значки — силуэты того, что в руках на самом деле (карабин с оптикой или без, бинокль, манок)
+    const idOf = { rifle: o.rifle.id, bino: o.optic.id, call: o.call.id };
+    const slot = (n, tool, extra = '') => `<div class="slot ${o.tool === tool ? 'on' : ''}"><span class="n">${n}</span><span class="si">${tool === 'bino' ? I.bino : `<img src="${itemIcon(idOf[tool])}" alt="" style="${SILH}">`}</span>${extra}</div>`;
     const am = `<span class="am ${o.mag + o.ammo === 0 ? 'zero' : ''}">${o.mag}<small> / ${o.ammo}</small></span>`;
     const cd = o.cool > 0 ? `<span class="cd" style="transform:scaleX(${clamp(o.cool / o.coolMax, 0, 1).toFixed(2)})"></span>` : '';
     $('#hotbar').innerHTML = slot(1, 'rifle', am) + slot(2, 'bino') + slot(3, 'call', cd);
@@ -399,7 +404,7 @@ export class UI {
       tr.medal ? `<span class="tag gold">${MEDALS[tr.medal]} · ${tr.score}</span>` : `<span class="tag">оценка ${tr.score}</span>`
     ].join('');
     b.innerHTML = `<div class="th">${info.first ? 'Первый трофей вида' : info.record ? 'Новый рекорд' : info.mine ? 'Трофей в рюкзаке' : 'Трофей отряда'}</div><h2 style="color:${RARITY[a.rar].color}">${a.name}</h2>
-      <img src="${animalIcon(tr.sp)}" alt=""><div class="row">${tags}</div>
+      <img src="${animalIcon(tr.sp)}" data-sp="${tr.sp}" alt=""><div class="row">${tags}</div>
       <div class="big"><span class="y">${coin(info.value)}</span>${info.hot ? ' <small class="o">в цене ×1,5</small>' : ''} &nbsp;·&nbsp; <span class="g">+${info.xp} опыта</span></div>
       <div class="ft">Сдайте трофей егерю на кордоне — монеты за него получите там</div>`;
     this.trophyT = setTimeout(() => b.classList.add('hidden'), 7500);

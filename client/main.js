@@ -24,7 +24,7 @@ import { S, FLAG, markColor } from './proto.js';
 import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, cordonAt, groundH, MEADOW, LAKE, riverD, lakeD } from './terrain.js';
 import { SITES } from './scenery.js';
 import { LOC_ID, LOC } from './loc/id.js';
-import { ITEMS, ANIMAL_BY_ID, clockHours, fmtCoins } from '../shared/data.js';
+import { ITEMS, ANIMALS, ANIMAL_BY_ID, clockHours, fmtCoins } from '../shared/data.js';
 import { levelInfo, marketState, weatherAt, WEATHER, newProfile, exportSave, importSave, buy as buyItem, equip as equipItem, sell as sellBag, chainEvent, chainStep, questEvent, syncQuests, questDay, questText, ammoRelief, hashStr } from '../shared/logic.js';
 import { $, esc, clamp, damp, isTouch } from './util.js';
 import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, TARGET_MS, yieldNow } from './perf.js';
@@ -33,6 +33,7 @@ import { initCache, wakeServer } from './offline.js';
 import { itemIcon, animalIcon, modelShot } from './icons.js';
 
 const MENU_HOUR = 18.2; // который час на главном экране: золотой час над долиной
+const TITLE_A = 3.4; // с какой стороны смотрим на кордон на главном экране (угол дуги, рад)
 const CALIB_V = 1; // версия правил подбора качества: сменились пороги — запомненный итог не годится
 const v3 = new THREE.Vector3();
 const v4 = new THREE.Vector3();
@@ -911,7 +912,7 @@ class Game {
     else if (e.code === 'KeyJ') ui.openPanel('journal');
     else if (e.code === 'Enter') ui.chat(true);
     else if (e.code === 'Escape') ui.openPanel('pause');
-    else if (e.code === 'KeyC' || e.code === 'ControlLeft') this.player.crouch = this.player.perch ? false : !this.player.crouch;
+    else if (e.code === 'KeyC') this.player.crouch = this.player.perch ? false : !this.player.crouch;
   }
   hints() {
     if (settings.hints === false) return '';
@@ -1245,16 +1246,17 @@ class Game {
     // Страховка: кадр был нарисован, а после этого холст стёрли (сменили его размер) — рисуем заново
     if (drawn && this.gfx.wiped) this.gfx.render(this.scene, cam, this.world.exposure);
   }
-  /** Главный экран: камера медленно плывёт над кордоном — изба, тропа, долина и кряж в золотом свете. */
+  /** Главный экран: камера медленно ходит по дуге вокруг двора кордона — изба, костёр, тропа и долина в золотом свете. */
   titleCamera(t) {
     const cam = this.camera;
-    const a = t * 0.028;
-    const c = cordonAt(30, -4);
-    const x = c[0] + Math.sin(a) * 7, z = c[1] + Math.cos(a) * 5;
-    cam.position.set(x, groundH(x, z) + 3.4 + Math.sin(a * 0.7) * 0.6, z);
-    cam.lookAt(MEADOW.x * 0.25 + LAKE.x * 0.1 + Math.sin(a) * 6, 16, -60);
-    if (Math.abs(cam.fov - 50) > 0.01) {
-      cam.fov = 50;
+    const a = this.titleA ?? TITLE_A + Math.sin(t * 0.03) * 0.42; // titleA — для подбора вида в проверках
+    const c = cordonAt(12, 1);
+    const R = 25 + Math.sin(t * 0.021) * 2;
+    const x = c[0] + Math.sin(a) * R, z = c[1] + Math.cos(a) * R;
+    cam.position.set(x, Math.max(groundH(x, z), CORDON.y) + 2.9 + Math.sin(t * 0.027) * 0.4, z);
+    cam.lookAt(c[0], CORDON.y + 3.4, c[1]);
+    if (Math.abs(cam.fov - 52) > 0.01) {
+      cam.fov = 52;
       cam.updateProjectionMatrix();
     }
   }
@@ -1350,6 +1352,8 @@ class Game {
     const rows = [[-1, 0, 0, 0, 0, 0, 0, 0, 200, 50], [-2, 1, 3, 0, 0, 0, 0, 0, 150, 50], [-3, 3, 6, 0, 0, 0, 0, 0, 7, 50], [-4, 4, 9, 0, 0, 0, 0, 0, 40, 50]];
     if (this.state === 'title') this.hunt.animals.sync(rows);
     setTimeout(() => this.state === 'title' && this.hunt.animals.clear(), 4000);
+    // картинки зверей — заранее и по одной: карточка трофея и журнал откроются уже с ними
+    ANIMALS.forEach((a, i) => setTimeout(() => animalIcon(a.id), 5200 + i * 700));
   }
   /**
    * Первый показ — за заставкой: один кадр рисуем так, чтобы в него попало всё, что есть в сцене (без отсечения
