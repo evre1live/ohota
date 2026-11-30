@@ -1435,8 +1435,11 @@ class Game {
     const manual = this.manual;
     this.manual = true;
     if (settle) {
-      let prev = Infinity;
-      for (let round = 0; round < 9; round++) {
+      // Не меньше 0,8 с отрисовки без передышки (по замеру на M4 разгон занимает полсекунды: 17,5 → 15,0 мс), а дальше —
+      // пока цена не перестанет падать, но не дольше 2,5 с: за заставкой ещё догружается и собирается разное.
+      const t0 = performance.now();
+      let best = Infinity;
+      for (;;) {
         const b = [];
         for (let i = 0; i < 6; i++) {
           const t = performance.now();
@@ -1445,10 +1448,11 @@ class Game {
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
           b.push(performance.now() - t);
         }
-        await yieldNow();
         const m = b.sort((x, y) => x - y)[3];
-        if (m > prev * 0.94) break; // больше не дешевеет
-        prev = m;
+        const el = performance.now() - t0;
+        if (el > 2500 || (el > 800 && m > best * 0.96)) break; // больше не дешевеет
+        best = Math.min(best, m);
+        await yieldNow();
       }
     }
     for (let i = 0; i < n + warm; i++) {
