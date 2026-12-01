@@ -21,7 +21,7 @@ import { UI } from './ui.js';
 import { loadProfile, saveProfile, saveProfileNow, lockProfile, hooks as profileHooks, settings, saveSettings, session } from './profile.js';
 import { Cloud } from './cloud.js';
 import { S, FLAG, markColor } from './proto.js';
-import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, HAS, cordonAt, groundH, MEADOW, LAKE, riverD, lakeD, blocksAt, canWalk, slopeAt } from './terrain.js';
+import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, HAS, cordonAt, groundH, MEADOW, LAKE, riverD, lakeD, blocksAt, canWalk, slopeAt, SPRING, iceK } from './terrain.js';
 import { SITES } from './scenery.js';
 import { LOC_ID, LOC } from './loc/id.js';
 import { LOC_BY_ID, DEFAULT_LOC } from '../shared/locations.js';
@@ -147,17 +147,20 @@ class Game {
     this.audio.wantTapes(['hunt']); // шаги, удары пули, а со временем выстрел и голоса зверей — грузятся с первым звуком
     // звук места: лес у реки — птицы днём, сверчки ночью, гагары на озере на заре
     // forest — записанный лес по часам (утро, день, вечер; audio.js), пока его нет — синтезированные птицы
-    // зимой лес молчит: ни птиц, ни сверчков — ветер в ельнике и «поющий» на морозе лёд
-    this.audio.site = LOC.wx.snow ? { surf: 0, gulls: false, birds: false, forest: 0, crickets: 0, beds: {}, loons: false, ice: true } : { surf: 0.12, gulls: false, birds: 'forest', forest: 1, beds: { lake: [0.3, 0.14, 0.4] }, loons: true };
+    // зимой лес молчит: ни птиц, ни сверчков — ветер в ельнике (winter, запись), «поющий» на морозе лёд, днём ворон;
+    // ночью в обеих долинах ухает филин
+    this.audio.site = LOC.wx.snow
+      ? { surf: 0, gulls: false, birds: false, forest: 0, winter: 1, crickets: 0, beds: {}, loons: false, ice: true, owls: true, ravens: true }
+      : { surf: 0.12, gulls: false, birds: 'forest', forest: 1, beds: { lake: [0.3, 0.14, 0.4] }, loons: true, owls: true };
     this.audio.setMusicStyle('pine');
     // шаги: трава, галька у воды, доски моста, вода по колено
     this.player.onStep = (land) => {
       const p = this.player;
       if (p.wade > 0.05) {
-        this.audio.splash(0.3 + p.wade * 0.5, land ? 0.45 : 0.2);
+        this.audio.wade(0.3 + p.wade * 0.5, land ? 0.45 : 0.2);
         this.fx.ripple(p.x, p.z, 0.6 + p.wade, 0.9);
         if (this.fauna.scare) this.fauna.scare(p.x, p.z, 2.8);
-      } else this.audio.footstep(p.onDeck || p.perch ? 'wood' : p.wade > 0.12 ? 'water' : this.world.snowy > 0.35 ? 'snow' : groundH(p.x, p.z) < 0.5 ? 'stone' : 'grass', land, p.crouch);
+      } else this.audio.footstep(p.onDeck || p.perch ? 'wood' : p.wade > 0.12 ? 'water' : iceK(p.x, p.z) > 0.5 ? 'ice' : this.world.snowy > 0.35 ? 'snow' : groundH(p.x, p.z) < 0.5 ? 'stone' : 'grass', land, p.crouch);
     };
     this.state = 'title';
     this.solo = false;
@@ -1283,7 +1286,9 @@ class Game {
     const wx = (this.weather = world ? weatherAt(this.seed, Math.max(0, T), this.forceWx, LOC.wx.odds) : weatherAt('title', 0, this.forceWx));
     this.world.setWeather(wx, this.wxSeed === this.seed ? dt : 0);
     this.wxSeed = this.seed;
-    this.audio.rain(wx.rain, LOC.wx.snow ? Math.min(1, wx.wind + 0.32) : wx.wind);
+    // метель — снег с сильным ветром (у снегопада ветер 0,35, у метели 1)
+    const bliz = (wx.snow || 0) * Math.max(0, Math.min(1, (wx.wind - 0.55) / 0.4));
+    this.audio.rain(wx.rain, LOC.wx.snow ? Math.min(1, wx.wind + 0.32) : wx.wind, bliz);
     // в снегопад лес затихает почти как в дождь: птицы молчат, снег глушит
     this.audio.wet = Math.max(wx.rain, (wx.snow || 0) * 0.7);
     this.world.setClock(this.hours);
@@ -1313,6 +1318,8 @@ class Game {
         };
         if (FALLS.length) hear('waterfall', FALLS[0].bx ?? FALLS[0].x, FALLS[0].bz ?? FALLS[0].z, 90, 0.6);
         if (CAMPFIRE) hear('fire', CAMPFIRE.x, CAMPFIRE.z, 18, 0.5);
+        // Тёплый ключ (тайга): бурлит и парит — слышно метров за сорок
+        if (SPRING) hear('spring', SPRING.x, SPRING.z, 42, 0.45);
         // река: слышна метров за семьдесят пять, с той стороны, где русло (направление — против роста расстояния до него)
         const rd = riverD(pl.x, pl.z);
         if (rd < 80) {

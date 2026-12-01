@@ -187,7 +187,8 @@ export class Hunt {
       }
     } else if (e.t === 'flee') {
       const d = dist(e.x, e.z);
-      // глухарь срывается с треском крыльев, заяц — почти без звука (шорох), остальные — топот
+      // глухарь срывается с треском крыльев, заяц — почти без звука (шорох), волк, лиса и медведь — мягкими лапами,
+      // копытные — топот
       if (e.sp === 'grouse') {
         if (d < 160) g.audio.flush(clamp(1 - d / 160, 0.08, 1), pan(e.x, e.z), d / 340);
       } else if (e.sp === 'hare') {
@@ -195,7 +196,11 @@ export class Hunt {
       } else if (e.sp === 'lynx') {
         // рысь уходит бесшумно: вблизи — шипение и шорох
         if (d < 45) g.audio.lynx(clamp(1 - d / 45, 0.1, 1), pan(e.x, e.z));
+      } else if (e.sp === 'wolf' || e.sp === 'fox' || e.sp === 'bear') {
+        if (d < 100) g.audio.paws(clamp(1 - d / 100, 0.1, 1), pan(e.x, e.z), e.n || 1, e.sp === 'bear');
       } else if (d < 130) g.audio.hooves(clamp(1 - d / 130, 0.1, 1), pan(e.x, e.z), e.n || 1);
+      // лиса, срываясь, тявкает
+      if (e.sp === 'fox' && d < 200 && Math.random() < 0.6) g.audio.fox(clamp(1 - d / 200, 0.05, 1), pan(e.x, e.z), d);
       // лось, срываясь, хрипит и ломится через подрост — слышно далеко
       if (e.sp === 'moose' && d < 260) g.audio.moose(clamp(1 - d / 260, 0.05, 1), pan(e.x, e.z), d / 340, d < 150);
       // медведь, уходя, рыкнет; кабаны тревожно ухают
@@ -238,7 +243,7 @@ export class Hunt {
     }
   }
   /**
-   * Голоса зверей поблизости, которых нет в событиях стада: кабаны, роя землю, похрюкивают (слышно метров за семьдесят —
+   * Голоса зверей поблизости, которых нет в событиях стада (лиса — тявкает в сумерках и ночью): кабаны, роя землю, похрюкивают (слышно метров за семьдесят —
    * так их и находят в сумерках), медведь на кормёжке изредка ворчит. Раз в полсекунды — один случай на всю округу.
    */
   voices(dt) {
@@ -247,13 +252,16 @@ export class Hunt {
     this.voiceT = 0.5;
     const pl = this.g.player;
     for (const b of this.animals.map.values()) {
-      if (b.sp !== 'boar' && b.sp !== 'bear') continue;
+      // лиса подаёт голос только в сумерках и ночью
+      const fox = b.sp === 'fox' && (this.g.hours < 6.5 || this.g.hours > 19.5);
+      if (b.sp !== 'boar' && b.sp !== 'bear' && !fox) continue;
       if (b.st !== ST.graze && b.st !== ST.walk && b.st !== ST.idle) continue;
       const d = Math.hypot(b.x - pl.x, b.z - pl.z);
-      const R = b.sp === 'boar' ? 70 : 90;
-      if (d > R || Math.random() > (b.sp === 'boar' ? 0.06 : 0.012)) continue;
+      const R = b.sp === 'boar' ? 70 : fox ? 170 : 90;
+      if (d > R || Math.random() > (b.sp === 'boar' ? 0.06 : fox ? 0.008 : 0.012)) continue;
       const pan = clamp(((b.x - pl.x) * Math.cos(pl.yaw) - (b.z - pl.z) * Math.sin(pl.yaw)) / (d || 1), -1, 1);
       if (b.sp === 'boar') this.g.audio.grunt(clamp(1 - d / R, 0.05, 1) * 0.7, pan, 2 + Math.floor(Math.random() * 3));
+      else if (fox) this.g.audio.fox(clamp(1 - d / R, 0.05, 1) * 0.7, pan, d);
       else this.g.audio.bear(clamp(1 - d / R, 0.05, 1) * 0.6, pan);
       break;
     }

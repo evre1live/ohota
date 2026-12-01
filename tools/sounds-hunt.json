@@ -3,7 +3,7 @@
   "out": "public/audio/sfx-hunt.webm",
   "gap": 0.1,
   "kbps": 64,
-  "about": "Звуки охоты. kenney/ — набор Kenney «Impact Sounds», CC0 (tools/sound-src/kenney/LICENSE-CC0.txt), копия с github.com/Boyquotes/kenney-impact-sounds-for-godot. el/ — ElevenLabs Sound Effects v3, холст «Охота — звуки (этап 4)» (flow 4tnESg2s9LEJu3wFb2aO), 01.12.2026; описания — в claude/ohota-4.md.",
+  "about": "Звуки охоты. kenney/ — набор Kenney «Impact Sounds», CC0 (tools/sound-src/kenney/LICENSE-CC0.txt), копия с github.com/Boyquotes/kenney-impact-sounds-for-godot. el/ — ElevenLabs Sound Effects v3, холст «Охота — звуки (этап 4)» (flow 4tnESg2s9LEJu3wFb2aO), 01.12.2026; описания — в claude/ohota-4.md. el2/ — ElevenLabs Sound Effects v3, холст «Охота — звуки (звери, зима, охотник)» (flow rpSX37hDwsiU7AfyZEdL), 01.12.2026; описания — в claude/ohota-9.md.",
   "sounds": [
     {
       "name": "step_grass",
@@ -236,6 +236,229 @@
       "peak": -4,
       "hp": 80,
       "trimDb": -45
+    },
+    {
+      "name": "bear_growl",
+      "files": [
+        "el2/01_bear_growl_a.mp3",
+        "el2/02_bear_growl_b.mp3"
+      ],
+      "peak": -2,
+      "hp": 40,
+      "trimDb": -45,
+      "maxDur": 2.2,
+      "fade": 0.4
+    },
+    {
+      "name": "boar_grunt",
+      "files": [
+        "el2/03_boar_grunt_a.mp3",
+        "el2/04_boar_grunt_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 50,
+      "trimDb": -45
+    },
+    {
+      "name": "boar_alarm",
+      "files": [
+        "el2/05_boar_alarm_a.mp3",
+        "el2/06_boar_alarm_b.mp3"
+      ],
+      "peak": -3,
+      "hp": 60,
+      "trimDb": -45,
+      "maxDur": 0.9,
+      "fade": 0.2
+    },
+    {
+      "name": "moose_grunt",
+      "files": [
+        "el2/07_moose_grunt_a.mp3",
+        "el2/08_moose_grunt_b.mp3"
+      ],
+      "peak": -2,
+      "hp": 40,
+      "trimDb": -45
+    },
+    {
+      "name": "branches",
+      "files": [
+        "el2/09_branches_a.mp3",
+        "el2/10_branches_b.mp3"
+      ],
+      "peak": -3,
+      "hp": 120,
+      "trimDb": -50,
+      "pre": 0.05,
+      "maxDur": 1,
+      "fade": 0.3
+    },
+    {
+      "name": "lynx_hiss",
+      "files": [
+        "el2/11_lynx_hiss_a.mp3",
+        "el2/12_lynx_hiss_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 100,
+      "trimDb": -45
+    },
+    {
+      "name": "lek_click",
+      "files": [
+        "el2/13_lek_click_a.mp3",
+        "el2/14_lek_click_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 300,
+      "trimDb": -50
+    },
+    {
+      "name": "lek_whet",
+      "files": [
+        "el2/15_lek_whet_a.mp3",
+        "el2/16_lek_whet_b.mp3"
+      ],
+      "peak": -5,
+      "hp": 300,
+      "trimDb": -50
+    },
+    {
+      "name": "flush",
+      "files": [
+        "el2/17_flush_a.mp3",
+        "el2/18_flush_b.mp3"
+      ],
+      "peak": -2,
+      "hp": 80,
+      "trimDb": -50,
+      "maxDur": 1.6,
+      "fade": 0.4
+    },
+    {
+      "name": "antler_clash",
+      "files": [
+        "el2/19_antler_clash_a.mp3",
+        "el2/20_antler_clash_b.mp3"
+      ],
+      "peak": -2,
+      "hp": 80,
+      "trimDb": -50
+    },
+    {
+      "name": "fox_bark",
+      "files": [
+        "el2/21_fox_bark_a.mp3",
+        "el2/22_fox_bark_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 200,
+      "trimDb": -45,
+      "maxDur": 0.9,
+      "fade": 0.3
+    },
+    {
+      "name": "paws",
+      "files": [
+        "el2/23_paws_a.mp3",
+        "el2/24_paws_b.mp3"
+      ],
+      "peak": -6,
+      "hp": 80,
+      "trimDb": -55
+    },
+    {
+      "name": "equip",
+      "files": [
+        "el2/25_equip_a.mp3"
+      ],
+      "peak": -8,
+      "hp": 120,
+      "trimDb": -55,
+      "pre": 0.25
+    },
+    {
+      "name": "rustle",
+      "files": [
+        "el2/27_rustle_a.mp3",
+        "el2/28_rustle_b.mp3"
+      ],
+      "peak": -10,
+      "hp": 150,
+      "trimDb": -55,
+      "maxDur": 0.8,
+      "fade": 0.2
+    },
+    {
+      "name": "drive_shout",
+      "files": [
+        "el2/29_drive_shout_a.mp3",
+        "el2/30_drive_shout_b.mp3"
+      ],
+      "peak": -3,
+      "hp": 120,
+      "trimDb": -45
+    },
+    {
+      "name": "ice_sing",
+      "files": [
+        "el2/31_ice_sing_a.mp3",
+        "el2/32_ice_sing_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 60,
+      "trimDb": -50
+    },
+    {
+      "name": "owl",
+      "files": [
+        "el2/33_owl_a.mp3",
+        "el2/34_owl_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 80,
+      "trimDb": -50
+    },
+    {
+      "name": "raven",
+      "files": [
+        "el2/35_raven_a.mp3",
+        "el2/36_raven_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 150,
+      "trimDb": -50,
+      "maxDur": 1.2,
+      "fade": 0.3
+    },
+    {
+      "name": "step_ice",
+      "files": [
+        "el2/37_step_ice_a.mp3",
+        "el2/38_step_ice_b.mp3",
+        "el2/39_step_ice_c.mp3",
+        "el2/40_step_ice_d.mp3"
+      ],
+      "peak": -5,
+      "hp": 100,
+      "trimDb": -50,
+      "maxDur": 0.45,
+      "fade": 0.12
+    },
+    {
+      "name": "step_water",
+      "files": [
+        "el2/41_step_water_a.mp3",
+        "el2/42_step_water_b.mp3",
+        "el2/43_step_water_c.mp3",
+        "el2/44_step_water_d.mp3"
+      ],
+      "peak": -5,
+      "hp": 80,
+      "trimDb": -50,
+      "maxDur": 0.5,
+      "fade": 0.15
     }
   ],
   "loops": [
@@ -262,6 +485,24 @@
       "file": "el/32_river.mp3",
       "ch": 1,
       "rms": -22
+    },
+    {
+      "name": "forest_winter",
+      "file": "el2/45_amb_winter.mp3",
+      "ch": 2,
+      "rms": -30
+    },
+    {
+      "name": "blizzard",
+      "file": "el2/46_blizzard.mp3",
+      "ch": 2,
+      "rms": -24
+    },
+    {
+      "name": "spring",
+      "file": "el2/47_spring.mp3",
+      "ch": 1,
+      "rms": -24
     }
   ]
 }

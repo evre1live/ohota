@@ -297,7 +297,7 @@ export class Audio2 {
     let out = g;
     if (pan && c.createStereoPanner) {
       out = c.createStereoPanner();
-      out.pan.value = pan;
+      out.pan.value = Math.max(-1, Math.min(1, pan));
       g.connect(out);
     }
     out.connect(dest || (amb ? this.amb : this.sfx));
@@ -323,7 +323,7 @@ export class Audio2 {
     }
     if (pan && c.createStereoPanner) {
       const sp = c.createStereoPanner();
-      sp.pan.value = pan;
+      sp.pan.value = Math.max(-1, Math.min(1, pan));
       out.connect(sp);
       out = sp;
     }
@@ -490,6 +490,15 @@ export class Audio2 {
         const dy = this.bed('forest_day', 0.3 * k * bump(8.6, 10.4, 16.2, 18.2), { tc: 4 });
         const ev = this.bed('forest_evening', 0.3 * k * bump(16.2, 18.2, 20.6, 22.2), { tc: 4 });
         this.forestRec = mo || dy || ev;
+      }
+      // зимний лес (тайга, запись): ветер в ельнике и скрип стволов; ночью тише, в метель его заглушает вой ветра
+      if (this.site.winter) this.bed('forest_winter', this.site.winter * (0.32 - 0.1 * this.night) * (1 - 0.7 * (this.blizK || 0)), { tc: 4 });
+      // филин — ночью, далеко; ворон — днём над зимней тайгой (записи)
+      if (this.site.owls && this.night > 0.5 && Math.random() < 0.012 * (1 - wet)) {
+        this.one('owl', { vol: rnd(0.1, 0.24), rate: rnd(0.96, 1.04), pan: rnd(-0.85, 0.85), amb: true, lp: rnd(1800, 3600) });
+      }
+      if (this.site.ravens && this.night < 0.3 && Math.random() < 0.06 * (1 - wet)) {
+        this.one('raven', { vol: rnd(0.08, 0.2), rate: rnd(0.94, 1.06), pan: rnd(-0.85, 0.85), amb: true, lp: rnd(2400, 5200) });
       }
       // зимой лёд на озере и реке «поёт» от мороза — чаще ночью и на заре
       if (this.site.ice && Math.random() < (this.hours < 9 || this.hours > 20 ? 0.22 : 0.07)) this.iceSing(rnd(0.08, 0.26), rnd(-0.9, 0.9));
@@ -1180,14 +1189,19 @@ export class Audio2 {
     e.lg.gain.setTargetAtTime(0.022 + k * 0.012, t, 0.1);
     e.ng.gain.setTargetAtTime(k * k * 0.1, t, 0.15);
   }
-  /** Шум дождя: k — сила от 0 до 1 (0 — тихо). Шелест капель и глухой гул под ним; ветер добавляет свист. */
-  rain(k, wind = 0) {
+  /**
+   * Шум дождя: k — сила от 0 до 1 (0 — тихо). Шелест капель и глухой гул под ним; ветер добавляет свист.
+   * bliz — метель (0…1): свой записанный вой ветра со снегом, обычный ветер под ним тише.
+   */
+  rain(k, wind = 0, bliz = 0) {
     if (!this.ctx) return;
     const c = this.ctx;
     const t = c.currentTime;
     // записи: дождь и ветер. Ветер слышен и без дождя, когда дует заметно
     const recRain = this.bed('rain', k < 0.02 ? 0 : k * 0.62, { tc: 0.6 });
-    const recWind = this.bed('wind', Math.max(0, wind - 0.25) * 0.55, { tc: 1.5 });
+    this.blizK = bliz;
+    const recBliz = this.bed('blizzard', bliz * 0.62, { tc: 2 });
+    const recWind = this.bed('wind', Math.max(0, wind - 0.25) * 0.55 * (recBliz ? 1 - 0.65 * bliz : 1), { tc: 1.5 });
     // гром: в сильный дождь, где-то вдалеке, каждый раз на другом расстоянии. Без записи грома нет
     if (k > 0.55) {
       if (!this.thunderAt) this.thunderAt = t + rnd(8, 30);

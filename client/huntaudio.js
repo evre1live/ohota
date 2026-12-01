@@ -4,7 +4,10 @@
 //   есть — step_grass, step_stone, step_snow (шаги), hit_flesh (пуля в тушу; глуше и ниже — туша падает),
 //          hit_ground, hit_tree, hit_stone (пуля в землю, ствол, камень);
 //   ElevenLabs — shot, shot_tail (эхо), shot_far, bolt_open, bolt_close, round_in, dry_fire, bugle, bugle_king,
-//          call_bugle, howl, hooves, growl, bark_deer (лай оленухи; у него синтеза нет).
+//          call_bugle, howl, hooves, growl, bark_deer (лай оленухи; у него синтеза нет);
+//          и вторая партия: bear_growl, boar_grunt, boar_alarm, moose_grunt, branches (треск сучьев), lynx_hiss,
+//          lek_click и lek_whet (ток глухаря), flush (взлёт), antler_clash, fox_bark, paws (бег на мягких лапах),
+//          equip, rustle, drive_shout (крик загонщика), ice_sing, owl, raven, step_ice, step_water.
 // Если дорожка ещё грузится или браузер её не прочёл, звучит синтез.
 // Фон леса (утро, день, вечер) и шум реки — петли loop-forest_*.webm и loop-river.webm (audio.js, main.js).
 // Добавляется к звуку игры (audio.js).
@@ -141,13 +144,13 @@ A.round = function () {
 };
 /** Сменили предмет в руках: шорох ремня и ткани. */
 A.equip = function () {
-  if (!this.ctx) return;
+  if (!this.ctx || this.one('equip', { vol: 0.55, rate: rnd(0.95, 1.06) })) return;
   this.nz(null, { dur: 0.16, type: 'bandpass', f0: 900, f1: 2200, q: 0.8, vol: 0.09, attack: 0.03 });
   this.nz(null, { dur: 0.05, type: 'bandpass', f0: 1700, f1: 1200, q: 3, vol: 0.1, attack: 0.002, delay: 0.13 });
 };
 /** Шорох: присели к следу, сняли рюкзак. */
 A.rustle = function () {
-  if (!this.ctx) return;
+  if (!this.ctx || this.one('rustle', { vol: 0.5, rate: rnd(0.9, 1.1) })) return;
   this.nz(null, { dur: 0.22, type: 'bandpass', f0: 1400, f1: 3200, q: 0.6, vol: 0.07, attack: 0.05 });
 };
 /** Пуля попала в зверя: глухой шлепок, слышен с опозданием. */
@@ -261,6 +264,8 @@ A.howl = function (vol, pan = 0, solo = true) {
  */
 A.lek = function (ph, dur, vol, pan = 0, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
+  // запись: щелчки, переходящие в дробь и «хлопок»; «точение» — сухой скрежет
+  if (this.one(ph === 0 ? 'lek_click' : 'lek_whet', { vol: Math.min(1, vol), pan, delay, lp: 1800 + 7000 * vol, rate: rnd(0.96, 1.04) })) return;
   const out = this.via(vol, pan, 1800 + 7000 * vol);
   if (ph === 0) {
     // щелчки: сначала редкие, к концу чаще — переходят в дробь
@@ -280,6 +285,7 @@ A.lek = function (ph, dur, vol, pan = 0, delay = 0) {
 A.clash = function (vol, pan = 0, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
   const lp = 1100 + 6500 * vol * vol;
+  if (this.one('antler_clash', { vol: Math.min(1, vol), rate: rnd(0.92, 1.06), pan, delay, lp })) return;
   if (!this.one('hit_tree', { vol: Math.min(1, vol * 0.95), rate: rnd(0.6, 0.76), pan, delay, lp })) {
     const out = this.via(vol, pan, lp);
     this.nz(out, { dur: 0.06, type: 'bandpass', f0: 1700, f1: 900, q: 2.5, vol: 0.8, attack: 0.001, delay });
@@ -305,7 +311,8 @@ A.drive = function (vol, pan = 0, delay = 0, mine = false) {
     }
     t += i === 1 ? 0.32 : rnd(0.16, 0.24);
   }
-  // крик: два-три гласных «а-ай» с подъёмом тона
+  // крик «эй! эй!» — записью; без неё — два гласных «а-ай» с подъёмом тона
+  if (this.one('drive_shout', { vol: vol * (mine ? 0.5 : 0.8), pan: mine ? 0 : pan, delay: t + 0.1, lp, rate: rnd(0.94, 1.06) })) return;
   const out = this.via(vol * (mine ? 0.45 : 0.7), pan, lp);
   const k = rnd(0.9, 1.15);
   for (let j = 0; j < 2; j++) {
@@ -314,9 +321,10 @@ A.drive = function (vol, pan = 0, delay = 0, mine = false) {
     this.voice(out, { type: 'triangle', band: 2400, q: 3, delay: at, pitch: [[0, 780 * k], [0.12, 990 * k], [0.42, 900 * k]], amp: [[0.03, 0.06], [0.3, 0.05], [0.48, 0.0001]] });
   }
 };
-/** Медведь: низкий рык (запись волчьего рыка, замедленная) — встревожен или уходит. */
+/** Медведь: низкий рык и фырканье (своя запись; без неё — волчий рык, замедленный) — встревожен или уходит. */
 A.bear = function (vol, pan = 0, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
+  if (this.one('bear_growl', { vol: Math.min(1, vol * 1.1), rate: rnd(0.92, 1.05), pan, delay, lp: 500 + 3000 * vol })) return;
   if (this.one('growl', { vol: Math.min(1, vol * 1.1), rate: rnd(0.5, 0.58), pan, delay, lp: 500 + 2500 * vol })) return;
   this.voice(this.via(vol, pan, 600 + 1500 * vol), { type: 'sawtooth', band: 380, q: 0.9, vib: 24, vibHz: 20, delay, pitch: [[0, 95], [0.5, 80], [1.1, 60]], amp: [[0.05, 0.35], [0.8, 0.3], [1.1, 0.0001]] });
 };
@@ -326,14 +334,21 @@ A.bear = function (vol, pan = 0, delay = 0) {
  */
 A.moose = function (vol, pan = 0, delay = 0, crash = false) {
   if (!this.ctx || vol < 0.03) return;
-  if (!this.one('bark_deer', { vol: Math.min(1, vol * 1.15), rate: rnd(0.42, 0.5), pan, delay, lp: 380 + 900 * vol })) {
+  if (!this.one('moose_grunt', { vol: Math.min(1, vol * 1.1), rate: rnd(0.94, 1.04), pan, delay, lp: 380 + 1400 * vol }) && !this.one('bark_deer', { vol: Math.min(1, vol * 1.15), rate: rnd(0.42, 0.5), pan, delay, lp: 380 + 900 * vol })) {
     this.voice(this.via(vol, pan, 500 + 1200 * vol), { type: 'sawtooth', band: 300, q: 1, vib: 18, vibHz: 16, delay, pitch: [[0, 120], [0.18, 92], [0.42, 70]], amp: [[0.03, 0.45], [0.3, 0.25], [0.45, 0.0001]] });
   }
-  if (crash) for (let i = 0; i < 3; i++) this.one('hit_tree', { vol: vol * rnd(0.35, 0.6), rate: rnd(1.1, 1.5), pan: pan + rnd(-0.15, 0.15), delay: delay + 0.25 + i * rnd(0.22, 0.4), lp: 2600 });
+  // треск сучьев (запись; без неё — удары по дереву выше и тише)
+  if (crash) {
+    for (let i = 0; i < 3; i++) {
+      const o = { vol: vol * rnd(0.5, 0.8), rate: rnd(0.9, 1.15), pan: clamp1(pan + rnd(-0.15, 0.15)), delay: delay + 0.25 + i * rnd(0.3, 0.55), lp: 2600 };
+      if (!this.one('branches', o)) this.one('hit_tree', { ...o, vol: vol * rnd(0.35, 0.6), rate: rnd(1.1, 1.5) });
+    }
+  }
 };
 /** Рысь: короткое шипение с рыком (рык волка выше и короче); вблизи слышно, как зверь уходит. */
 A.lynx = function (vol, pan = 0, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
+  if (this.one('lynx_hiss', { vol: Math.min(1, vol), rate: rnd(0.95, 1.06), pan, delay, lp: 1800 + 5000 * vol })) return;
   const out = this.via(vol, pan, 1800 + 4000 * vol);
   this.nz(out, { dur: 0.42, type: 'bandpass', f0: 3600, f1: 2400, q: 0.8, vol: 0.32, attack: 0.02, delay });
   if (!this.one('growl', { vol: vol * 0.7, rate: rnd(1.45, 1.6), pan, delay: delay + 0.12, lp: 3800 })) {
@@ -346,6 +361,7 @@ A.lynx = function (vol, pan = 0, delay = 0) {
  */
 A.iceSing = function (vol = 0.3, pan = 0, delay = 0) {
   if (!this.ctx) return;
+  if (this.one('ice_sing', { vol: Math.min(1, vol * 1.4), rate: rnd(0.85, 1.15), pan, delay, amb: true, lp: 6000 })) return;
   const out = this.via(vol, pan, 6000);
   const f0 = rnd(1500, 2600);
   this.nz(out, { dur: 0.05, type: 'highpass', f0: 3000, f1: 1800, q: 0.7, vol: 0.18, attack: 0.002, delay });
@@ -358,6 +374,7 @@ A.iceSing = function (vol = 0.3, pan = 0, delay = 0) {
 /** Кабаны: хрюканье — короткие хриплые толчки (n штук); alarm — тревожное «уф!», громче и резче. */
 A.grunt = function (vol, pan = 0, n = 3, alarm = false, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
+  if (this.one(alarm ? 'boar_alarm' : 'boar_grunt', { vol: Math.min(1, vol * (alarm ? 1.1 : 1)), rate: rnd(0.92, 1.08), pan, delay, lp: 500 + 2800 * vol })) return;
   const out = this.via(vol, pan, 500 + 2200 * vol);
   let t = delay;
   for (let i = 0; i < n; i++) {
@@ -370,6 +387,7 @@ A.grunt = function (vol, pan = 0, n = 3, alarm = false, delay = 0) {
 /** Глухарь сорвался: тяжёлый треск крыльев и шум перьев. */
 A.flush = function (vol, pan = 0, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
+  if (this.one('flush', { vol: Math.min(1, vol), rate: rnd(0.94, 1.06), pan, delay, lp: 900 + 6000 * vol })) return;
   const out = this.via(vol, pan, 900 + 6000 * vol);
   for (let i = 0; i < 14; i++) this.nz(out, { dur: 0.07, type: 'bandpass', f0: 900, f1: 420, q: 0.8, vol: 0.5 * (1 - i / 16), attack: 0.004, delay: delay + i * 0.075 });
   this.nz(out, { dur: 0.4, type: 'bandpass', f0: 2400, f1: 1200, q: 0.6, vol: 0.14, attack: 0.02, delay }); // ветки
@@ -378,6 +396,22 @@ A.flush = function (vol, pan = 0, delay = 0) {
 A.bark = function (vol, pan = 0, roe = false, dist = 0) {
   if (!this.ctx || vol < 0.03) return;
   this.one('bark_deer', { vol: vol * 0.8, pan, delay: Math.min(0.8, dist / 340), lp: 1200 + 6000 * vol * vol, rate: roe ? rnd(1.18, 1.3) : rnd(0.92, 1.04) });
+};
+/** Лиса тявкает, срываясь или в сумерках; dist — расстояние (звук идёт 340 м/с). Только запись. */
+A.fox = function (vol, pan = 0, dist = 0) {
+  if (!this.ctx || vol < 0.03) return;
+  const o = { vol: vol * 0.8, pan, delay: Math.min(0.8, dist / 340), lp: 1200 + 6000 * vol * vol, rate: rnd(0.94, 1.08) };
+  if (this.one('fox_bark', o) && Math.random() < 0.5) this.one('fox_bark', { ...o, vol: o.vol * 0.8, delay: o.delay + rnd(0.35, 0.6), rate: rnd(0.94, 1.08) });
+};
+/** Бег на мягких лапах (волк, лиса, медведь — ниже): n — сколько зверей; heavy — медведь. */
+A.paws = function (vol, pan = 0, n = 1, heavy = false) {
+  if (!this.ctx || vol < 0.03) return;
+  const o = { vol: vol * Math.min(1, 0.6 + n * 0.1), pan, lp: 500 + 3000 * vol, rate: heavy ? rnd(0.7, 0.8) : rnd(0.92, 1.08) };
+  if (this.one('paws', o)) {
+    if (n > 1) this.one('paws', { ...o, vol: o.vol * 0.7, delay: rnd(0.15, 0.3), pan: clamp1(pan + rnd(-0.2, 0.2)), rate: rnd(0.9, 1.1) });
+    return;
+  }
+  this.nz(this.via(vol, pan, 2000), { dur: 0.5, type: 'bandpass', f0: 1800, f1: 900, q: 0.6, vol: 0.12, attack: 0.03 });
 };
 /** Топот стада, сорвавшегося с места: n — сколько зверей. */
 A.hooves = function (vol, pan = 0, n = 1) {
@@ -433,6 +467,9 @@ A.bite = function (sp = 'wolf') {
     return void this.one('hit_flesh', { vol: 1, rate: 0.7 });
   }
   const big = sp === 'bear', pig = sp === 'boar';
+  // свои записи: медведь рычит, кабан визжит, рысь шипит; волк — рык
+  const own = big ? 'bear_growl' : pig ? 'boar_alarm' : sp === 'lynx' ? 'lynx_hiss' : null;
+  if (own && this.one(own, { vol: 1, rate: rnd(0.95, 1.05) })) return void this.one('hit_flesh', { vol: big ? 0.95 : 0.7, rate: big ? 0.8 : 1.2 });
   if (this.one('growl', { vol: big ? 1 : 0.9, rate: big ? rnd(0.56, 0.64) : pig ? rnd(1.3, 1.45) : 1, lp: pig ? 2600 : 0 }))
     return void this.one('hit_flesh', { vol: big ? 0.95 : 0.7, rate: big ? 0.8 : 1.2 });
   this.voice(null, { type: 'sawtooth', band: 500, q: 0.9, vib: 30, vibHz: 28, pitch: [[0, 160], [0.25, 110], [0.5, 90]], amp: [[0.02, 0.4], [0.3, 0.3], [0.5, 0.0001]] });
@@ -448,7 +485,9 @@ A.footstep = function (kind, heavy, quiet) {
     if (this.one(heavy ? 'land' : 'step_wood', { vol: 0.3 * v, rate: rnd(0.93, 1.08), pan: side })) return;
     return this.nz(null, { dur: 0.07, type: 'lowpass', f0: 300, f1: 140, q: 1.5, vol: 0.28 * v });
   }
+  if (kind === 'ice' && this.one('step_ice', { vol: 0.32 * v, rate: rnd(0.92, 1.08), pan: side })) return;
   if (kind === 'water') {
+    if (this.one('step_water', { vol: 0.4 * v, rate: rnd(0.9, 1.1), pan: side })) return;
     // вброд: плеск у ног и журчание
     this.nz(null, { dur: 0.3, type: 'bandpass', f0: 1500, f1: 450, q: 0.7, vol: 0.17 * v, attack: 0.03 });
     this.nz(null, { dur: 0.22, type: 'highpass', f0: 3800, f1: 2200, q: 0.5, vol: 0.05 * v, attack: 0.01, delay: 0.06 });
@@ -462,4 +501,10 @@ A.footstep = function (kind, heavy, quiet) {
     return;
   }
   this.nz(null, { dur: 0.09, type: 'bandpass', f0: 900, f1: 500, q: 0.7, vol: 0.09 * v });
+};
+/** Шаг вброд: p — глубина (0,3…0,8), vol — громкость (приземление громче). Запись шага по воде, без неё — всплеск. */
+A.wade = function (p, vol = 0.2) {
+  if (!this.ctx) return;
+  if (this.one('step_water', { vol: Math.min(1, (0.45 + p * 0.6) * vol * 2.2), rate: rnd(0.88, 1.08) / Math.max(0.8, p + 0.4) })) return;
+  this.splash(p, vol);
 };
