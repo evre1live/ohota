@@ -12,7 +12,7 @@ import { rollAnimal, shotResult, makeTrophy } from './logic.js';
 import { groundH, valleyD, woodK, slopeAt, HAUNTS, HERDS } from './ridge.js';
 
 /** Что делает зверь (по этому числу браузер выбирает движение модели). */
-export const ST = { graze: 0, walk: 1, idle: 2, alert: 3, flee: 4, trot: 5, drink: 6, rest: 7, dead: 8, limp: 9, attack: 10, dying: 11, bugle: 12 };
+export const ST = { graze: 0, walk: 1, idle: 2, alert: 3, flee: 4, trot: 5, drink: 6, rest: 7, dead: 8, limp: 9, attack: 10, dying: 11, bugle: 12, spar: 13 };
 export const SP_INDEX = Object.fromEntries(ANIMALS.map((a, i) => [a.id, i]));
 /** Флажки зверя в снимке. */
 export const AF = { wounded: 1, called: 2, blood: 4 };
@@ -143,6 +143,22 @@ export function findPath(x0, z0, x1, z1, wood = 0) {
 
 const hourIn = (h, a, b) => (a <= b ? h >= a && h < b : h >= a || h < b);
 /** Строка распорядка на этот час. */
+/** Точка на линии, пройденной стаей: s метров назад от точки сбора по её следу. */
+function trailAt(G, s) {
+  const t = G.trail;
+  let px = G.ax, pz = G.az;
+  for (let i = t.length - 2; i >= 0; i -= 2) {
+    const d = Math.hypot(t[i] - px, t[i + 1] - pz);
+    if (d >= s) {
+      const k = s / (d || 1);
+      return [px + (t[i] - px) * k, pz + (t[i + 1] - pz) * k];
+    }
+    s -= d;
+    px = t[i];
+    pz = t[i + 1];
+  }
+  return [px, pz];
+}
 function planAt(day, hour) {
   let cur = day[day.length - 1];
   for (const d of day) if (hour >= d[0]) cur = d;
@@ -283,6 +299,7 @@ export class Herd {
     return { ok: true, ...res, fatal };
   }
   kill(an, delay = 0) {
+    if (an.spar) this.endSpar(an.spar, null);
     an.st = ST.dying;
     an.t = 1.4 + delay;
     an.v = 0;
@@ -356,7 +373,7 @@ export class Herd {
       if (best && Math.abs(da) > 0.5 && best.s > 1.2) break;
     }
     if (!best) return;
-    const path = findPath(G.ax, G.az, best.x, best.z, 0.8) || [[best.x, best.z]];
+    const path = a0.a.bird ? [[best.x, best.z]] : findPath(G.ax, G.az, best.x, best.z, 0.8) || [[best.x, best.z]];
     const again = G.mode === 'flee';
     G.mode = 'flee';
     G.path = path;
@@ -505,6 +522,15 @@ export class Herd {
       }
     }
     G.speed = speed;
+    // стая идёт след в след: помним, где прошла точка сбора (по метру), — каждый волк идёт по этой линии
+    if (G.def.file) {
+      const t = (G.trail ||= []);
+      const n = t.length;
+      if (!n || Math.hypot(G.ax - t[n - 2], G.az - t[n - 1]) > 1) {
+        t.push(G.ax, G.az);
+        if (t.length > 80) t.splice(0, 2);
+      }
+    }
   }
 
   stepAnimal(an, dt, players, dark) {
@@ -545,11 +571,14 @@ export class Herd {
         const dx = p.x - an.x, dz = p.z - an.z;
         const d = Math.hypot(dx, dz) || 0.01;
         let s = 0;
+        // заяц в лёжке подпускает близко (чует вполовину), глухарь, пока «точит», глух и почти слеп
+        // быки, сцепившись рогами, тоже: слух и глаза — вполовину
+        const tight = (a.hide && G.mode !== 'flee' ? 0.5 : 1) * (an.spar ? 0.45 : 1);
         // слух: шаги; бег слышно далеко, крадущегося — в упор
-        const hr = a.hear * (p.noise || 0) * this.wx.hear;
+        const hr = a.hear * (p.noise || 0) * this.wx.hear * tight * (an.deaf ? 0 : 1);
         if (d < hr) s += 2.6 * (1 - d / hr);
         // зрение: движение на открытом месте; в лесу, в сумерках и пригнувшись охотник заметен хуже
-        const sr = a.sight * (p.vis ?? 1) * this.wx.sight * dark * (1 - 0.45 * coverAt(p.x, p.z)) * (1 - 0.3 * coverAt(an.x, an.z));
+        const sr = a.sight * (p.vis ?? 1) * this.wx.sight * dark * (1 - 0.45 * coverAt(p.x, p.z)) * (1 - 0.3 * coverAt(an.x, an.z)) * tight * (an.deaf ? 0.35 : 1);
         // крадущийся или замерший охотник не только виден с меньшего расстояния, но и тревожит слабее
         if (d < sr) s += 0.42 * clamp(p.vis ?? 1, 0.3, 1.5) * Math.pow(1 - d / sr, 1.4) + (d < 22 ? 0.9 * (1 - d / 22) : 0);
         // нюх: запах несёт ветром — зверь чует, если стоит под ветром от охотника (или совсем рядом)
@@ -558,6 +587,8 @@ export class Herd {
         const cone = clamp((down - 0.74) / 0.2, 0, 1);
         if (d < nr * cone) s += 0.55 * (1 - d / (nr * cone)) + 0.14;
         else if (d < 13 * (p.scent ?? 1)) s += 0.8;
+        // подошли к лёжке вплотную — заяц срывается из-под ног
+        if (a.hide && G.mode !== 'flee' && d < a.hide) s = Math.max(s, 3);
         if (s > 0.02) {
           stim = Math.max(stim, s);
           if (!an.threat || s > (an.threatS || 0) * 0.7) {
@@ -584,8 +615,27 @@ export class Herd {
       }
     }
 
+    // ── голоса: ответ сопернику на гону, вой стаи следом за первым ──
+    if (an.voiceAt && T >= an.voiceAt) this.voice(an);
+    // идёт к сопернику: держим его на виду, сблизились — сходятся рогами; ушёл, убит, вспугнут — бросаем
+    if (an.called && an.called.rival) {
+      const c = an.called, R = this.byId.get(c.rival);
+      if (!R || R.gone || R.st === ST.dead || R.st === ST.dying || R.g.mode === 'flee' || R.hp < 1 || R.spar) an.called = null;
+      else {
+        if (Math.hypot(R.x - c.x, R.z - c.z) > 12) {
+          c.x = R.x;
+          c.z = R.z;
+          c.path = null;
+        }
+        if (Math.hypot(R.x - an.x, R.z - an.z) < 12 && R.alarm < 0.4 && an.alarm < 0.4) this.startSpar(an, R);
+      }
+    }
+    if (an.spar && (G.mode === 'flee' || an.alarm > 0.5 || an.hp < 1)) this.endSpar(an.spar, null);
+
     // ── что делать ──
     let tx = an.x, tz = an.z, speed = 0, st = an.st;
+    const deaf = an.deaf;
+    an.deaf = false;
     if (an.st === ST.attack) {
       const p = players.find((q) => q.id === (an.threat && an.threat.p));
       an.t -= dt;
@@ -613,6 +663,36 @@ export class Herd {
         speed = 0;
         st = ST.alert;
       }
+    } else if (an.spar) {
+      // схватка: стоят лоб в лоб, толкаются; середина гуляет вдоль линии рогов — сильный теснит слабого
+      const S = an.spar;
+      const first = S.a === an.id;
+      if (first) this.stepSpar(S, dt);
+      const o = an.spar && this.byId.get(first ? S.b : S.a);
+      if (o) {
+        const gap = (a.L + o.a.L) * 0.25 + 0.1;
+        const ca = Math.sin(S.ang), cz = Math.cos(S.ang), k = first ? -1 : 1;
+        tx = S.mx + (S.push + k * gap) * ca;
+        tz = S.mz + (S.push + k * gap) * cz;
+        const d = Math.hypot(tx - an.x, tz - an.z);
+        if (d > 0.9) {
+          // подходят шагом — лицом к сопернику, он прямо впереди
+          speed = d > 3 ? a.walk * 1.4 : a.walk * 0.8;
+          st = ST.walk;
+        } else {
+          // вплотную — переступают, не поворачиваясь: пятятся под напором и давят сами
+          const step = Math.min(d, 0.8 * dt);
+          if (d > 0.01) {
+            const nx = an.x + ((tx - an.x) / d) * step, nz = an.z + ((tz - an.z) / d) * step;
+            if (walkable(nx, nz)) {
+              an.x = nx;
+              an.z = nz;
+            }
+          }
+          an.yaw += angDiff(an.yaw, first ? S.ang : S.ang + Math.PI) * (1 - Math.exp(-5 * dt));
+          st = ST.spar;
+        }
+      } else st = ST.alert;
     } else if (an.called) {
       const c = an.called;
       if (c.answerAt && T >= c.answerAt) {
@@ -647,7 +727,7 @@ export class Herd {
         st = ST.alert;
         an.threat = an.threat && an.threatS > 0.2 ? an.threat : { x: c.x, z: c.z };
         an.t -= dt;
-        if (an.t < -14 - this.r() * 20) {
+        if (an.t < -14 - this.r() * 20 && !c.quiet) {
           an.st = ST.bugle;
           an.t = 2.6;
           st = ST.bugle;
@@ -656,9 +736,28 @@ export class Herd {
       }
     } else if (an.alarm > 0.4) {
       st = ST.alert; // замер и смотрит на то, что его встревожило
+    } else if (a.lek && G.act === 'lek' && G.mode !== 'go') {
+      // ток: щёлкает (слышит и видит), потом «точит» 2,6–3,3 с — глух; между песнями — пауза
+      const S = (an.song ||= { ph: 2, t: 1 + this.r() * 3 });
+      S.t -= dt;
+      if (S.t <= 0) {
+        S.ph = (S.ph + 1) % 3;
+        S.t = S.ph === 0 ? 4 + this.r() * 4 : S.ph === 1 ? 2.6 + this.r() * 0.7 : 0.8 + this.r() * 2.2;
+        if (S.ph < 2) this.events.push({ t: 'lek', id: an.id, ph: S.ph, d: Math.round(S.t * 10) / 10, x: Math.round(an.x), z: Math.round(an.z) });
+      }
+      an.deaf = S.ph === 1 || (deaf && S.t > 2.5);
+      tx = G.ax + an.ox * 0.2;
+      tz = G.az + an.oz * 0.2;
+      const d = Math.hypot(tx - an.x, tz - an.z);
+      speed = d > 1 ? a.walk : 0;
+      st = speed ? ST.walk : ST.bugle;
     } else if (G.mode === 'go') {
       tx = G.ax + an.ox;
       tz = G.az + an.oz;
+      if (G.def.file && G.trail) {
+        // волки в пути — цепочкой, след в след: вожак впереди, остальные через четыре метра за ним
+        [tx, tz] = trailAt(G, G.mem.indexOf(an) * 4.2);
+      }
       const d = Math.hypot(tx - an.x, tz - an.z);
       speed = d > 14 ? a.trot : d > 1.2 ? G.speed * clamp(0.7 + d / 8, 0.7, 1.7) : 0;
       st = speed > a.walk * 2 ? ST.trot : speed > 0.05 ? ST.walk : ST.idle;
@@ -693,10 +792,28 @@ export class Herd {
               an.pose = ST.bugle;
               an.t = 2.6;
               this.events.push({ t: 'bugle', id: an.id, sp: an.sp, x: Math.round(an.x), z: Math.round(an.z), by: 0 });
-            } else if (a.predator && hourIn(this.hour, 19.5, 4.5) && this.r() < 0.035) this.events.push({ t: 'howl', id: an.id, x: Math.round(an.x), z: Math.round(an.z) });
+              this.rivals(an, 0);
+            } else if (a.predator && hourIn(this.hour, 19.5, 4.5) && this.r() < 0.035) {
+              an.roar = 3.2;
+              this.events.push({ t: 'howl', id: an.id, x: Math.round(an.x), z: Math.round(an.z) });
+              // стая подхватывает: остальные воют следом, каждый со своего места
+              for (const m of G.mem)
+                if (m !== an && !m.gone && m.st !== ST.dead && m.st !== ST.dying && !m.voiceAt) {
+                  m.voiceAt = T + 0.7 + this.r() * 2.4;
+                  m.voiceQ = { howl: 1 };
+                }
+            }
           }
         }
         st = an.pose ?? ST.graze;
+      }
+    }
+
+    if (an.roar > 0) {
+      an.roar -= dt;
+      if (st !== ST.flee && st !== ST.limp && st !== ST.attack && st !== ST.spar && an.alarm < 0.4) {
+        st = ST.bugle;
+        speed = 0;
       }
     }
 
@@ -709,11 +826,13 @@ export class Herd {
       const dx = tx - an.x, dz = tz - an.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.05) {
-        const want = Math.atan2(dx, dz);
+        // заяц на бегу петляет: курс качается от прямой на ±40°
+        const zig = a.zig && st === ST.flee ? Math.sin(this.T * 4.2 + an.id * 1.7) * 0.7 : 0;
+        const want = Math.atan2(dx, dz) + zig;
         an.yaw += angDiff(an.yaw, want) * (1 - Math.exp(-(speed > a.trot ? 5 : 3.2) * dt));
         const stepLen = Math.min(d, speed * dt);
         const nx = an.x + Math.sin(an.yaw) * stepLen, nz = an.z + Math.cos(an.yaw) * stepLen;
-        if (walkable(nx, nz)) {
+        if (walkable(nx, nz) || (a.bird && st === ST.flee)) {
           an.x = nx;
           an.z = nz;
           an.stepAcc += stepLen;
@@ -736,6 +855,100 @@ export class Herd {
     }
     an.v = speed;
     an.st = st;
+  }
+
+  // ── гон ──
+  /**
+   * Бык проревел: соперники в округе (до 700 м) могут отозваться через несколько секунд — так на заре и под вечер
+   * по долине идёт перекличка. n — который это голос в перекличке; only — ответить может только он. Царь не отвечает:
+   * его выдаёт только манок.
+   */
+  rivals(an, n = 0, only = null) {
+    for (const m of only ? [only] : this.list) {
+      if (m === an || !m.a.call || m.sp === 'king' || m.g === an.g || m.gone || m.st === ST.dead || m.st === ST.dying || m.hp < 1) continue;
+      if (m.voiceAt || m.spar || m.alarm > 0.3 || m.g.mode === 'flee') continue;
+      const d = Math.hypot(m.x - an.x, m.z - an.z);
+      if (d > 700 || this.r() > (only ? 0.6 : 0.55) * (1.15 - d / 900)) continue;
+      m.voiceAt = this.T + 2.2 + this.r() * 4;
+      m.voiceQ = { to: an.id, n: n + 1 };
+    }
+  }
+  /** Отложенный голос: ответ быка на рёв соперника или вой волка следом за стаей. */
+  voice(an) {
+    const V = an.voiceQ;
+    an.voiceAt = 0;
+    an.voiceQ = null;
+    if (!V || an.gone || an.st === ST.dead || an.st === ST.dying || an.alarm > 0.4 || an.g.mode === 'flee' || an.spar) return;
+    if (V.howl) {
+      an.roar = 3.2;
+      this.events.push({ t: 'howl', id: an.id, x: Math.round(an.x), z: Math.round(an.z), ch: 1 });
+      return;
+    }
+    if (an.hp < 1) return;
+    an.roar = 2.6;
+    this.events.push({ t: 'bugle', id: an.id, sp: an.sp, x: Math.round(an.x), z: Math.round(an.z), by: 0, re: V.to });
+    const R = this.byId.get(V.to);
+    if (!R || R.gone || R.st === ST.dead) return;
+    // соперник может ответить снова: перекличка до четырёх голосов
+    if (V.n < 4) this.rivals(an, V.n, R);
+    // бывает, бык не только отвечает, но и идёт на голос — сойтись с соперником (с каждым голосом — охотнее)
+    if (!an.called && this.r() < (V.n >= 2 ? 0.45 : 0.25)) an.called = { x: R.x, z: R.z, by: 0, until: this.T + 150, stopR: 9, answerAt: 0, path: null, pi: 0, rival: R.id };
+  }
+  /** Быки сошлись: схватка на 9–18 секунд. */
+  startSpar(a, b) {
+    let mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    if (!walkable(mx, mz)) (mx = a.x), (mz = a.z);
+    const S = { a: a.id, b: b.id, mx, mz, ang: Math.atan2(b.x - a.x, b.z - a.z), push: 0, pv: 0, edge: clamp((a.w - b.w) / Math.max(a.w, b.w), -1, 1), until: this.T + 9 + this.r() * 9, clashT: 1.2, done: false };
+    for (const m of [a, b]) {
+      m.spar = S;
+      m.called = null;
+      m.voiceAt = 0;
+      m.voiceQ = null;
+      m.roar = 0;
+    }
+    this.events.push({ t: 'spar', ph: 0, a: a.id, b: b.id, x: Math.round(mx), z: Math.round(mz) });
+  }
+  /** Шаг схватки (ведёт первый из пары): толчки, стук рогов, исход. */
+  stepSpar(S, dt) {
+    const A = this.byId.get(S.a), B = this.byId.get(S.b);
+    const bad = (m) => !m || m.spar !== S || m.gone || m.st === ST.dead || m.st === ST.dying || m.hp < 1 || m.alarm > 0.5 || m.g.mode === 'flee';
+    if (bad(A) || bad(B)) return this.endSpar(S, null);
+    // пока не сошлись вплотную, схватка не идёт: часы стоят, рога не стучат
+    if (Math.hypot(A.x - B.x, A.z - B.z) > (A.a.L + B.a.L) * 0.5 + 1.4) {
+      S.until += dt;
+      return;
+    }
+    // сильный теснит: середина схватки гуляет вдоль линии рогов, с перевесом в сторону слабого
+    S.pv = clamp(S.pv + (this.r() - 0.5 + S.edge * 0.08) * dt * 3, -0.5, 0.5);
+    S.push = clamp(S.push + S.pv * dt, -1.6, 1.6);
+    S.clashT -= dt;
+    if (S.clashT <= 0) {
+      S.clashT = 0.55 + this.r() * 1.2;
+      this.events.push({ t: 'spar', ph: 1, x: Math.round(S.mx), z: Math.round(S.mz) });
+    }
+    if (this.T >= S.until) this.endSpar(S, A.w * (0.8 + 0.4 * this.r()) >= B.w * (0.8 + 0.4 * this.r()) ? A : B);
+  }
+  /** Конец схватки. win — победитель (он ревёт, побеждённый уходит рысью); null — разняли (выстрел, тревога, рана). */
+  endSpar(S, win) {
+    if (S.done) return;
+    S.done = true;
+    const A = this.byId.get(S.a), B = this.byId.get(S.b);
+    for (const m of [A, B]) if (m && m.spar === S) m.spar = null;
+    this.events.push({ t: 'spar', ph: 2, x: Math.round(S.mx), z: Math.round(S.mz), w: win ? win.id : 0 });
+    if (!win) return;
+    const lose = win === A ? B : A;
+    if (lose && lose.st !== ST.dead && lose.st !== ST.dying) {
+      // побеждённый уходит метров на семьдесят и молча стоит; потом возвращается к своим
+      const base = Math.atan2(lose.x - win.x, lose.z - win.z);
+      for (const da of [0, 0.6, -0.6, 1.2, -1.2]) {
+        const rx = lose.x + Math.sin(base + da) * 70, rz = lose.z + Math.cos(base + da) * 70;
+        if (!walkable(rx, rz)) continue;
+        lose.called = { x: rx, z: rz, by: 0, until: this.T + 40, stopR: 4, answerAt: 0, path: null, pi: 0, quiet: true };
+        break;
+      }
+    }
+    win.roar = 2.6;
+    this.events.push({ t: 'bugle', id: win.id, sp: win.sp, x: Math.round(win.x), z: Math.round(win.z), by: 0 });
   }
 
   /** Снимок для сети и отрисовки: [id, вид, x, z, курс, занятие, скорость, флажки, вес, стать×100]. */

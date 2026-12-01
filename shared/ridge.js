@@ -382,7 +382,9 @@ export const HAUNTS = {
   gladeE: [112, 22, 22], woodE: [176, 60, 26], woodNE: [130, -160, 24], riverN: [38, -128, 10],
   lakeN: [20, 140, 12], lakeW: [-22, 196, 10], lakeE: [92, 176, 12], woodS: [-96, 206, 22], woodSE: [150, 150, 24],
   trailW: [-104, 104, 16], cordonN: [-150, 84, 18], bridgeE: [18, 86, 16], log: [108, 96, 24], logS: [78, 132, 18],
-  spurS: [128, -14, 18], fallsS: [50, -198, 14], deepN: [-110, -196, 22]
+  spurS: [128, -14, 18], fallsS: [50, -198, 14], deepN: [-110, -196, 22],
+  // глухариный ток — поляна в Северном бору; заячьи лёжки — опушки у пади и за бродом
+  lek: [-52, -150, 5], forms: [-150, -70, 26], formsE: [96, -24, 22]
 };
 /**
  * Стада и одиночки. list — кто в группе; day — распорядок: [с какого часа, место, занятие]
@@ -404,8 +406,14 @@ export const HERDS = [
     day: [[5.2, 'spurS', 'graze'], [9, 'riverN', 'drink'], [10.4, 'woodNE', 'rest'], [17.4, 'spurS', 'graze'], [21, 'woodNE', 'rest']] },
   { id: 'foxA', list: ['fox'], r: 5, day: [[4.6, 'meadowS', 'roam'], [8.4, 'trailW', 'roam'], [11, 'woodW', 'rest'], [16.4, 'meadowC', 'roam'], [20, 'meadowS', 'roam'], [23, 'woodW', 'rest']] },
   { id: 'foxB', list: ['fox'], r: 5, day: [[5, 'bridgeE', 'roam'], [9, 'lakeE', 'roam'], [11.5, 'woodSE', 'rest'], [17, 'gladeE', 'roam'], [21, 'bridgeE', 'roam']] },
-  { id: 'pack', list: ['wolf', 'wolf', 'wolf'], r: 10,
+  // file — в пути стая идёт цепочкой, след в след
+  { id: 'pack', list: ['wolf', 'wolf', 'wolf'], r: 10, file: true,
     day: [[0, 'gladeE', 'roam'], [4.4, 'log', 'rest'], [17.8, 'logS', 'roam'], [19.2, 'lakeE', 'roam'], [20.6, 'bridgeE', 'roam'], [22.4, 'spurS', 'roam']] },
+  // lek — токует на поляне (только глухарь); остальное время кормится и сидит в бору
+  { id: 'glukhar', list: ['grouse'], r: 3,
+    day: [[4.3, 'lek', 'lek'], [7.8, 'woodN', 'graze'], [11, 'woodN', 'rest'], [16, 'deepN', 'graze'], [20.5, 'woodN', 'rest']] },
+  { id: 'hareA', list: ['hare'], r: 9, day: [[0, 'forms', 'rest'], [5, 'meadowW', 'graze'], [8, 'forms', 'rest'], [18, 'meadowW', 'graze'], [22, 'forms', 'rest']] },
+  { id: 'hareB', list: ['hare'], r: 9, day: [[0, 'formsE', 'rest'], [5.4, 'gladeE', 'graze'], [8.4, 'formsE', 'rest'], [17.6, 'gladeE', 'graze'], [22, 'formsE', 'rest']] },
   { id: 'king', list: ['king'], r: 5, only: [[4.8, 8.6], [18.4, 21.2]],
     day: [[4.8, 'lakeN', 'drink'], [6.2, 'lakeE', 'graze'], [8.6, 'deepN', 'rest'], [18.4, 'meadowN', 'graze'], [21.2, 'deepN', 'rest']] }
 ];

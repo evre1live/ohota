@@ -159,3 +159,132 @@ test('стадо: бык идёт на манок', () => {
   const b = h.groups[0].mem[0];
   assert.equal(h.call(b.x + 900, b.z, 'call1', 3), 0);
 });
+
+test('глухарь: на заре токует, пока «точит» — глух; щёлкает — слышит', () => {
+  const h = new Herd('lek', 5.2);
+  const G = h.groups.find((g) => g.id === 'glukhar');
+  const bird = G.mem[0];
+  run(h, 20, 5.2);
+  assert.equal(G.act, 'lek');
+  assert.ok(h.events.some((e) => e.t === 'lek' && e.ph === 1), 'поёт: щелчки и «точение»');
+  assert.equal(bird.st, ST.bugle);
+  // охотник идёт (шумит) в 30 м: на «точении» — ни тревоги, на щелчках — тревога растёт
+  const probe = (phase) => {
+    const k = new Herd('lek', 5.2);
+    const B = k.groups.find((g) => g.id === 'glukhar').mem[0];
+    for (let i = 0; i < 400 && !(B.song && B.song.ph === phase && B.song.t > 2.4); i++) k.step(0.05, i * 0.05, 5.2, [], WX, { x: 1, z: 0, k: 0.2 });
+    assert.equal(B.song.ph, phase);
+    const p = [{ id: 1, x: B.x + 30, z: B.z, noise: 0.62, vis: 1, scent: 0 }];
+    for (let i = 0; i < 40; i++) k.step(0.05, 30 + i * 0.05, 5.2, p, WX, { x: 1, z: 0, k: 0.2 });
+    return B.alarm;
+  };
+  assert.equal(probe(1), 0, 'на «точении» шагов не слышит');
+  assert.ok(probe(0) > 0.05, 'на щелчках шаги слышит');
+  // днём тока нет
+  const d = new Herd('lek', 12);
+  assert.notEqual(d.groups.find((g) => g.id === 'glukhar').act, 'lek');
+});
+
+test('заяц: лежит до последнего, срывается из-под ног и уходит петлями', () => {
+  const at = (dist, noise) => {
+    const h = new Herd('hare', 13);
+    const G = h.groups.find((g) => g.id === 'hareA');
+    const H = G.mem[0];
+    run(h, 5, 13);
+    const p = [{ id: 1, x: H.x + dist, z: H.z, noise, vis: 0.6, scent: 0 }];
+    run(h, 6, 13, p, { x: 0, z: 1, k: 0.1 }, 5);
+    return { G, H, h };
+  };
+  assert.equal(at(25, 0.22).G.mode !== 'flee', true, 'крадущегося в 25 м подпускает');
+  const r = at(10, 0.22);
+  assert.equal(r.G.mode, 'flee', 'в 10 м срывается');
+  assert.ok(r.h.events.some((e) => e.t === 'flee' && e.sp === 'hare'));
+});
+
+test('гон: бык отвечает сопернику, идёт к нему, сходятся рогами — в схватке глуше; побеждённый уходит', () => {
+  const h = new Herd('rut', 5.6);
+  const [A, B] = h.list.filter((m) => m.sp === 'maral');
+  assert.notEqual(A.g, B.g, 'быки из разных стад');
+  run(h, 2, 5.6);
+  // перекличка: на рёв A бык B отзывается своим голосом
+  B.voiceAt = h.T + 0.1;
+  B.voiceQ = { to: A.id, n: 1 };
+  h.events.length = 0;
+  run(h, 1, 5.6, [], undefined, 2);
+  assert.ok(h.events.some((e) => e.t === 'bugle' && e.id === B.id && e.re === A.id), 'B ответил A');
+  // B идёт на голос и сходится с A
+  B.called = { x: A.x, z: A.z, by: 0, until: h.T + 200, stopR: 9, answerAt: 0, path: null, pi: 0, rival: A.id };
+  let t = 3;
+  for (; t < 240 && !A.spar; t += 0.2) h.step(0.2, t, 5.6, [], WX, { x: 1, z: 0, k: 0.2 });
+  assert.ok(A.spar && A.spar === B.spar, 'сошлись');
+  const ev = [];
+  let spar = 0, near = 0;
+  // охотник идёт в 45 м с подветренной стороны: обычно бык его услышал бы
+  const p = () => [{ id: 7, x: A.x + 45, z: A.z, noise: 1, vis: 0.5, scent: 0 }];
+  for (let k = 0; k < 60; k++, t += 0.2) {
+    h.step(0.2, t, 5.6, k < 15 ? p() : [], WX, { x: 1, z: 0, k: 0.2 });
+    ev.push(...h.events.splice(0));
+    if (A.st === ST.spar && B.st === ST.spar) spar++;
+    if (Math.hypot(A.x - B.x, A.z - B.z) < 4) near++;
+  }
+  assert.ok(spar > 10 && near > 10, 'стоят лоб в лоб и бьются');
+  assert.ok(A.alarm < 0.25, `в схватке шагов в 45 м не слышит (тревога ${A.alarm.toFixed(2)})`);
+  assert.ok(ev.some((e) => e.t === 'spar' && e.ph === 1), 'стук рогов');
+  // без схватки тот же охотник слышен
+  const c = new Herd('rut', 5.6);
+  const C = c.list.find((m) => m.sp === 'maral');
+  run(c, 2, 5.6);
+  for (let k = 0; k < 15; k++) c.step(0.2, 2 + k * 0.2, 5.6, [{ id: 7, x: C.x + 45, z: C.z, noise: 1, vis: 0.5, scent: 0 }], WX, { x: 1, z: 0, k: 0.2 });
+  assert.ok(C.alarm > 0.3, 'без схватки бык настораживается');
+  // исход: победитель ревёт, побеждённый молча уходит метров на семьдесят
+  for (; t < 300 && A.spar; t += 0.2) {
+    h.step(0.2, t, 5.6, [], WX, { x: 1, z: 0, k: 0.2 });
+    ev.push(...h.events.splice(0));
+  }
+  const end = ev.find((e) => e.t === 'spar' && e.ph === 2);
+  assert.ok(end && end.w, 'схватка кончилась победой');
+  const win = end.w === A.id ? A : B, lose = win === A ? B : A;
+  assert.ok(lose.called && lose.called.quiet, 'побеждённый уходит');
+  run(h, 30, 5.6, [], undefined, t);
+  assert.ok(Math.hypot(lose.x - win.x, lose.z - win.z) > 40, 'и ушёл');
+  assert.ok(ev.some((e) => e.t === 'bugle' && e.id === win.id), 'победитель проревел');
+});
+
+test('волки: в пути идут цепочкой, след в след; вой подхватывает стая', () => {
+  const h = new Herd('pack', 20.2);
+  const G = h.groups.find((g) => g.id === 'pack');
+  // расстояние от точки до линии, которую прошла стая
+  const off = (m) => {
+    const tr = [...G.trail, G.ax, G.az];
+    let best = Infinity;
+    for (let i = 0; i + 3 < tr.length; i += 2) {
+      const ax = tr[i], az = tr[i + 1], bx = tr[i + 2], bz = tr[i + 3];
+      const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+      const k = Math.max(0, Math.min(1, ((m.x - ax) * (bx - ax) + (m.z - az) * (bz - az)) / L2));
+      best = Math.min(best, Math.hypot(m.x - ax - k * (bx - ax), m.z - az - k * (bz - az)));
+    }
+    return best;
+  };
+  let samples = 0, inline = 0, gaps = 0;
+  for (let t = 0; t < 900; t += 0.2) {
+    h.step(0.2, t, 20.2, [], WX, { x: 1, z: 0, k: 0.2 });
+    if (G.mode !== 'go' || !G.trail || G.trail.length < 30 || Math.round(t * 5) % 10) continue;
+    samples++;
+    const [w0, w1, w2] = G.mem;
+    if (off(w1) < 2.5 && off(w2) < 2.5) inline++;
+    const d1 = Math.hypot(w1.x - w0.x, w1.z - w0.z), d2 = Math.hypot(w2.x - w1.x, w2.z - w1.z);
+    if (d1 > 2 && d1 < 9 && d2 > 2 && d2 < 9) gaps++;
+  }
+  assert.ok(samples > 20, `стая ходит (${samples})`);
+  assert.ok(inline / samples > 0.7, `идут по одной линии (${inline}/${samples})`);
+  assert.ok(gaps / samples > 0.6, `друг за другом (${gaps}/${samples})`);
+  // ночью: завыл один — следом воют остальные, каждый со своего места
+  const n = new Herd('howl', 23);
+  const ev = [];
+  for (let t = 0; t < 1500 && !ev.some((e) => e.ch); t += 0.2) {
+    n.step(0.2, t, 23, [], WX, { x: 1, z: 0, k: 0.2 });
+    ev.push(...n.events.splice(0).filter((e) => e.t === 'howl'));
+  }
+  const first = ev.find((e) => !e.ch), next = ev.find((e) => e.ch);
+  assert.ok(first && next && next.id !== first.id, 'вой подхватили');
+});

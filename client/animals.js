@@ -14,8 +14,15 @@ import { clamp, damp, angDiff, canvasTex, TAU } from './util.js';
 const CLIP = {
   [ST.graze]: ['eat', 1, 0], [ST.walk]: ['walk', 0, 0], [ST.idle]: ['idle', 1, 0], [ST.alert]: ['look', 0.55, 0.5], [ST.flee]: ['run', 0, 0.1],
   [ST.trot]: ['run', 0, 0], [ST.drink]: ['low', 1, 0], [ST.rest]: ['idle', 0.7, 0], [ST.dead]: ['death', 1, 0], [ST.limp]: ['run', 0, 0],
-  [ST.attack]: ['run', 0, 0], [ST.dying]: ['death', 1, 0], [ST.bugle]: ['look', 0.4, 1]
+  [ST.attack]: ['run', 0, 0], [ST.dying]: ['death', 1, 0], [ST.bugle]: ['look', 0.4, 1], [ST.spar]: ['attack', 0.7, 0]
 };
+const GAIT = new Set(['walk', 'run']);
+// свои движения у видов, собранных кодом: глухарь на току — 'sing', вспугнутый — летит; заяц в лёжке прижимается
+const SP_CLIP = {
+  grouse: { [ST.bugle]: ['sing', 1, 0], [ST.flee]: ['fly', 1, 0], [ST.limp]: ['fly', 0.85, 0], [ST.alert]: ['look', 1, 0] },
+  hare: { [ST.rest]: ['low', 1, 0], [ST.alert]: ['look', 1, 0], [ST.drink]: ['eat', 1, 0] }
+};
+const clipOf = (sp, st) => (SP_CLIP[sp] && SP_CLIP[sp][st]) || CLIP[st] || CLIP[ST.idle];
 const templates = new Map(); // модель → Promise<{ scene, clips, info }>
 let faunaInfo = null;
 export function loadTemplate(model) {
@@ -57,6 +64,8 @@ class Beast {
     this.lift = 0;
     this.ready = false;
     this.cur = null;
+    this.wt = new Map(); // движение → его вес в смеси (переходы — плавные, см. blend)
+    this.fade = 0.4;
     this.seen = 0; // сколько секунд игрок держал зверя в бинокле
     this.known = false; // узнан в бинокль
     this.far = 0;
@@ -98,17 +107,47 @@ class Beast {
       this.mixer.update(0.001);
     }
   }
+  /**
+   * Сменить движение. Переход — смесью: новое набирает вес, прежние его отдают (blend). Если зверь передумал на полпути
+   * (пошёл — встал — пошёл), недоигравшее движение подхватывается с того веса и той же фазы, где было, — без рывка:
+   * встроенный crossFadeTo всякий раз начинает с нуля. Шаг ↔ бег начинаются с той же доли шага, чтобы ноги не «перескакивали».
+   */
   play(st, now = false) {
-    const [name] = CLIP[st] || CLIP[ST.idle];
+    const [name] = clipOf(this.sp, st);
     const next = this.actions[name] || this.actions.idle;
     if (!next || next === this.cur) return;
-    next.reset();
-    next.play();
-    if (this.cur) {
-      if (now) this.cur.stop();
-      else this.cur.crossFadeTo(next, name === 'death' ? 0.12 : name === 'run' ? 0.18 : 0.4, false);
+    const prev = this.cur;
+    if ((this.wt.get(next) || 0) < 0.02) {
+      next.reset();
+      const pn = prev && prev.getClip().name;
+      if (prev && GAIT.has(name) && GAIT.has(pn)) next.time = (prev.time / prev.getClip().duration) * next.getClip().duration;
+      next.play();
+      this.wt.set(next, 0);
     }
+    this.fade = name === 'death' ? 0.15 : name === 'run' || name === 'fly' ? 0.25 : name === 'attack' ? 0.3 : 0.45;
     this.cur = next;
+    if (now) {
+      for (const a of this.wt.keys()) if (a !== next) a.stop();
+      this.wt.clear();
+      this.wt.set(next, 1);
+    }
+    this.blend(0);
+  }
+  /** Веса движений сходятся к цели за fade секунд; сумма всегда 1 — иначе скелет на переходе «проседает» к исходной позе. */
+  blend(dt) {
+    let sum = 0;
+    for (const [a, w] of this.wt) {
+      const on = a === this.cur;
+      const nw = on ? Math.min(1, w + dt / this.fade) : Math.max(0, w - dt / this.fade);
+      if (!on && nw <= 0) {
+        a.stop();
+        this.wt.delete(a);
+        continue;
+      }
+      this.wt.set(a, nw);
+      sum += nw;
+    }
+    for (const [a, w] of this.wt) a.setEffectiveWeight(sum > 0 ? w / sum : 1);
   }
   set(row) {
     this.tx = row[2];
@@ -130,7 +169,12 @@ class Beast {
     this.z += (this.tz - this.z) * k;
     this.yaw += angDiff(this.yaw, this.tyaw) * (1 - Math.exp(-7 * dt));
     const gy = Math.max(groundH(this.x, this.z), -0.55);
-    this.y = damp(this.y, gy, 12, dt);
+    // птица в полёте: поднимается на 5–8 м над землёй и садится, когда долетела
+    if (this.a.bird) {
+      const up = this.st === ST.flee || this.st === ST.limp;
+      this.alt = damp(this.alt || 0, up ? 5 + Math.min(3, this.v * 0.2) : 0, up ? 1.6 : 1.1, dt);
+    }
+    this.y = damp(this.y, gy + (this.alt || 0), 12, dt);
     this.far = Math.hypot(this.x - cam.position.x, this.z - cam.position.z);
     if (!this.ready) return;
     // по склону зверь идёт, наклонив корпус
@@ -141,10 +185,12 @@ class Beast {
     const g = this.group;
     g.position.set(this.x, this.y, this.z);
     g.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-    const [name, rate, lift] = CLIP[this.st] || CLIP[ST.idle];
+    const [name, rate, lift] = clipOf(this.sp, this.st);
+    // темп шага — за скоростью, но не скачком: зверь разгоняется и сбавляет за доли секунды
+    this.vs = damp(this.vs ?? this.v, this.v, 3.5, dt);
     if (this.cur) {
       let ts = rate;
-      if (!rate) ts = name === 'run' ? clamp(this.v / (this.a.run * 0.9), 0.45, 1.25) * (this.st === ST.limp ? 0.8 : 1) : clamp(this.v / this.a.walk, 0.5, 1.8);
+      if (!rate) ts = name === 'run' ? clamp(this.vs / (this.a.run * 0.9), 0.45, 1.25) * (this.st === ST.limp ? 0.8 : 1) : clamp(this.vs / this.a.walk, 0.5, 1.8);
       this.cur.timeScale = ts;
     }
     // вдали и за спиной движения считаем реже: зверей два десятка, а скелет — полсотни костей
@@ -153,6 +199,7 @@ class Beast {
     const ahead = this.far < 14 || ((this.x - cam.position.x) * fx + (this.z - cam.position.z) * fz) / this.far > 0.1;
     const every = !ahead ? 0.25 : this.far > 220 ? 0.1 : this.far > 110 ? 0.05 : 0;
     if (this.skip >= every) {
+      this.blend(this.skip);
       this.mixer.update(this.skip);
       this.skip = 0;
       this.lift = damp(this.lift, lift, 3, dt + every);
@@ -209,7 +256,7 @@ class Beast {
  */
 function zonesOf(b) {
   const H = b.a.H, L = b.a.L;
-  const low = b.st === ST.graze || b.st === ST.drink;
+  const low = b.st === ST.graze || b.st === ST.drink || b.st === ST.spar;
   const run = b.st === ST.flee || b.st === ST.limp || b.st === ST.trot;
   const head = low ? [0, 0.22 * H, 0.66 * L] : run ? [0, 1.12 * H, 0.66 * L] : [0, 1.3 * H, 0.56 * L];
   return {
@@ -296,8 +343,8 @@ function printsTexture() {
     g.fill();
   });
 }
-const PRINT_UV = { hoof: 0, hoofS: 1, hoofL: 2, paw: 3, blood: 4, mud: 5 };
-const PRINT_SIZE = { hoof: 0.2, hoofS: 0.11, hoofL: 0.27, paw: 0.14, blood: 0.18 };
+const PRINT_UV = { hoof: 0, hoofS: 1, hoofL: 2, paw: 3, blood: 4, mud: 5, hare: 3, bird: 3 };
+const PRINT_SIZE = { hoof: 0.2, hoofS: 0.11, hoofL: 0.27, paw: 0.14, blood: 0.18, hare: 0.1, bird: 0.07 };
 const TRACK_VERT = /* glsl */ `
 attribute vec4 aInfo; // вид отпечатка, свежесть 0…1, подсветка, кровь
 varying vec2 vUv; varying vec3 vInfo;

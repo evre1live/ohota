@@ -232,13 +232,13 @@ A.call = function (c) {
     amp: [[0.06, 0.05], [1.0, 0.24], [1.9, 0.2], [2.55, 0.0001]]
   });
 };
-/** Волчий вой: вдалеке, долго, с завыванием. */
-A.howl = function (vol, pan = 0) {
+/** Волчий вой: вдалеке, долго, с завыванием. solo — один голос (иначе стая подхватывает своими голосами). */
+A.howl = function (vol, pan = 0, solo = true) {
   if (!this.ctx || vol < 0.02) return;
   const k = rnd(0.88, 1.1);
   if (this.one('howl', { vol, pan, lp: 700 + 3000 * vol, rate: k })) {
     // второй волк подхватывает
-    if (Math.random() < 0.6) this.one('howl', { vol: vol * 0.6, pan: clamp1(-pan * 0.5 + rnd(-0.3, 0.3)), lp: 900, rate: k * rnd(1.04, 1.12), delay: rnd(0.8, 1.6) });
+    if (!solo && Math.random() < 0.6) this.one('howl', { vol: vol * 0.6, pan: clamp1(-pan * 0.5 + rnd(-0.3, 0.3)), lp: 900, rate: k * rnd(1.04, 1.12), delay: rnd(0.8, 1.6) });
     return;
   }
   const out = this.via(vol, pan, 700 + 3000 * vol);
@@ -249,11 +249,53 @@ A.howl = function (vol, pan = 0) {
     amp: [[0.2, 0.12], [0.6, 0.34], [L * 0.7, 0.3], [L, 0.0001]]
   });
   // второй волк подхватывает
-  if (Math.random() < 0.6) this.voice(this.via(vol * 0.6, -pan * 0.5 + rnd(-0.3, 0.3), 900), {
+  if (!solo && Math.random() < 0.6) this.voice(this.via(vol * 0.6, -pan * 0.5 + rnd(-0.3, 0.3), 900), {
     type: 'triangle', band: 800, q: 1.4, vib: 6, vibHz: 5, delay: rnd(0.8, 1.6),
     pitch: [[0, 340 * k], [0.5, 560 * k], [2.2, 600 * k], [2.9, 380 * k]],
     amp: [[0.2, 0.1], [0.7, 0.28], [2.2, 0.24], [2.9, 0.0001]]
   });
+};
+/**
+ * Ток глухаря: ph 0 — щелчки («тэк… тэк… тэк-тэк-тэктэк»), ph 1 — «точение» (сухое скирканье, dur секунд).
+ * vol — насколько слышно, pan — сторона, delay — сколько идёт звук. Синтез: сухие щелчки и шорох в высоких.
+ */
+A.lek = function (ph, dur, vol, pan = 0, delay = 0) {
+  if (!this.ctx || vol < 0.03) return;
+  const out = this.via(vol, pan, 1800 + 7000 * vol);
+  if (ph === 0) {
+    // щелчки: сначала редкие, к концу чаще — переходят в дробь
+    let t = delay;
+    for (let i = 0; i < 12; i++) {
+      t += i < 4 ? rnd(0.6, 0.9) : i < 8 ? rnd(0.3, 0.45) : rnd(0.12, 0.2);
+      if (t > delay + dur) break;
+      this.nz(out, { dur: 0.025, type: 'bandpass', f0: 2300, f1: 1500, q: 6, vol: 0.55, attack: 0.001, delay: t });
+      this.tone(1700, 0.018, 'square', 0.04, 1200, t, out);
+    }
+  } else {
+    // «точение»: быстрые сухие шорохи, как нож о брусок
+    for (let t = 0; t < dur; t += rnd(0.05, 0.075)) this.nz(out, { dur: 0.045, type: 'bandpass', f0: rnd(4200, 5600), f1: 3200, q: 2.5, vol: 0.22, attack: 0.004, delay: delay + t });
+  }
+};
+/** Быки бьются рогами: сухой удар, второй — следом, и скрежет рогов. delay — звук идёт 340 м/с. */
+A.clash = function (vol, pan = 0, delay = 0) {
+  if (!this.ctx || vol < 0.03) return;
+  const lp = 1100 + 6500 * vol * vol;
+  if (!this.one('hit_tree', { vol: Math.min(1, vol * 0.95), rate: rnd(0.6, 0.76), pan, delay, lp })) {
+    const out = this.via(vol, pan, lp);
+    this.nz(out, { dur: 0.06, type: 'bandpass', f0: 1700, f1: 900, q: 2.5, vol: 0.8, attack: 0.001, delay });
+    this.tone(260, 0.07, 'triangle', 0.35, 170, delay, out);
+  }
+  const out = this.via(vol * 0.6, pan, lp);
+  const t2 = delay + rnd(0.08, 0.15);
+  this.nz(out, { dur: 0.05, type: 'bandpass', f0: rnd(1900, 2400), f1: 1100, q: 3, vol: 0.55, attack: 0.001, delay: t2 });
+  this.nz(out, { dur: rnd(0.25, 0.45), type: 'bandpass', f0: 2800, f1: 1500, q: 1.2, vol: 0.1, attack: 0.03, delay: t2 + 0.04 });
+};
+/** Глухарь сорвался: тяжёлый треск крыльев и шум перьев. */
+A.flush = function (vol, pan = 0, delay = 0) {
+  if (!this.ctx || vol < 0.03) return;
+  const out = this.via(vol, pan, 900 + 6000 * vol);
+  for (let i = 0; i < 14; i++) this.nz(out, { dur: 0.07, type: 'bandpass', f0: 900, f1: 420, q: 0.8, vol: 0.5 * (1 - i / 16), attack: 0.004, delay: delay + i * 0.075 });
+  this.nz(out, { dur: 0.4, type: 'bandpass', f0: 2400, f1: 1200, q: 0.6, vol: 0.14, attack: 0.02, delay }); // ветки
 };
 /** Олень лает, срываясь с места: тревога слышна дальше топота. roe — косуля (выше), dist — расстояние. Только запись. */
 A.bark = function (vol, pan = 0, roe = false, dist = 0) {

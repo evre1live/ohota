@@ -255,12 +255,12 @@ float furN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
 
 /** Копию модели (cloneSkinned) превратить в зверя с одной сеткой: вернуть её; прочие части убрать. */
 export function dressBeast(o, sp, tpl) {
-  const geo = coatGeometry(sp, tpl);
   const all = [];
   o.traverse((c) => c.isMesh && all.push(c));
   const main = all.find((c) => c.isSkinnedMesh);
   for (const c of all) if (c !== main) c.parent.remove(c);
-  main.geometry = geo;
+  // звери, собранные кодом (tools/beasts.mjs: заяц, глухарь), приходят уже одной сеткой с окрасом по вершинам
+  if (!(tpl.info && tpl.info.baked)) main.geometry = coatGeometry(sp, tpl);
   main.material = coatMaterial();
   return main;
 }

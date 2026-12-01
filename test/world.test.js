@@ -73,7 +73,7 @@ test('звери: места и распорядок', () => {
       assert.ok(hour > prev && hour < 24, `${h.id}: часы по порядку`);
       prev = hour;
       assert.ok(HAUNTS[haunt], `${h.id}: место ${haunt}`);
-      assert.ok(['graze', 'drink', 'rest', 'roam'].includes(act));
+      assert.ok(['graze', 'drink', 'rest', 'roam'].includes(act) || (act === 'lek' && h.list.every((sp) => ANIMAL_BY_ID[sp].lek)), `${h.id}: занятие ${act}`);
     }
   }
   // стадо переходит реку бродом или по мосту: путь с пади на восточный берег есть

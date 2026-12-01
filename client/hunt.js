@@ -16,7 +16,7 @@ export const TOOL_NAME = { rifle: 'Карабин', bino: 'Бинокль', call
 const WINDS = ['север', 'северо-восток', 'восток', 'юго-восток', 'юг', 'юго-запад', 'запад', 'северо-запад'];
 /** Сторона света по смещению (север — −Z, восток — +X). */
 export const sideName = (dx, dz) => WINDS[((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8];
-const STATE_WORD = { [ST.graze]: 'пасётся', [ST.walk]: 'идёт', [ST.idle]: 'стоит', [ST.alert]: 'насторожился', [ST.flee]: 'уходит', [ST.trot]: 'идёт рысью', [ST.drink]: 'пьёт', [ST.rest]: 'отдыхает', [ST.dead]: 'добыт', [ST.limp]: 'ранен, уходит', [ST.attack]: 'нападает', [ST.dying]: 'падает', [ST.bugle]: 'ревёт' };
+const STATE_WORD = { [ST.graze]: 'пасётся', [ST.walk]: 'идёт', [ST.idle]: 'стоит', [ST.alert]: 'насторожился', [ST.flee]: 'уходит', [ST.trot]: 'идёт рысью', [ST.drink]: 'пьёт', [ST.rest]: 'отдыхает', [ST.dead]: 'добыт', [ST.limp]: 'ранен, уходит', [ST.attack]: 'нападает', [ST.dying]: 'падает', [ST.bugle]: 'ревёт', [ST.spar]: 'бьётся рогами' };
 const G = 9.81;
 const ZERO = 100; // на какой дальности пристрелян карабин, м
 const HOLD = 4.2; // на сколько секунд хватает задержанного дыхания
@@ -150,12 +150,34 @@ export class Hunt {
         g.ui.toast(`Бык отозвался: ${sideName(e.x - pl.x, e.z - pl.z)}, ${Math.round(d / 10) * 10} м`, 'gold', 4200);
         g.progress({ t: 'call', heard: 1 }, first);
       }
-    } else if (e.t === 'howl') {
+    } else if (e.t === 'lek') {
+      // ток: слышно метров за двести пятьдесят; первый раз — подсказка, как подходить
       const d = dist(e.x, e.z);
-      if (d < 600) g.audio.howl(clamp(1 - d / 600, 0.05, 1) * 0.8, pan(e.x, e.z));
+      if (d < 260) g.audio.lek(e.ph, e.d || 3, clamp(1 - d / 260, 0.05, 1) * 0.9, pan(e.x, e.z), Math.min(0.8, d / 340));
+      if (e.ph === 1 && d < 220 && !this.lekSaid) {
+        this.lekSaid = true;
+        g.ui.toast('Токует глухарь. Пока он «точит» — три секунды сухого шороха, — он глух: делайте два-три шага и замирайте', 'gold', 7000);
+      }
+    } else if (e.t === 'howl') {
+      // каждый волк стаи воет своим событием (ch — подхватил): «второй волк» в звуке не нужен
+      const d = dist(e.x, e.z);
+      if (d < 600) g.audio.howl(clamp(1 - d / 600, 0.05, 1) * 0.8, pan(e.x, e.z), true);
+    } else if (e.t === 'spar') {
+      // быки бьются рогами: сухой стук слышно метров за триста; первый раз — подсказка
+      const d = dist(e.x, e.z);
+      if (e.ph === 1 && d < 330) g.audio.clash(clamp(1 - d / 330, 0.05, 1), pan(e.x, e.z), Math.min(1, d / 340));
+      if (e.ph === 0 && d < 300 && !this.sparSaid) {
+        this.sparSaid = true;
+        g.ui.toast(`Быки сошлись рогами — ${sideName(e.x - pl.x, e.z - pl.z)}, ${Math.round(d / 10) * 10} м. Пока бьются, мало что слышат и видят`, 'gold', 6000);
+      }
     } else if (e.t === 'flee') {
       const d = dist(e.x, e.z);
-      if (d < 130) g.audio.hooves(clamp(1 - d / 130, 0.1, 1), pan(e.x, e.z), e.n || 1);
+      // глухарь срывается с треском крыльев, заяц — почти без звука (шорох), остальные — топот
+      if (e.sp === 'grouse') {
+        if (d < 160) g.audio.flush(clamp(1 - d / 160, 0.08, 1), pan(e.x, e.z), d / 340);
+      } else if (e.sp === 'hare') {
+        if (d < 40) g.audio.rustle();
+      } else if (d < 130) g.audio.hooves(clamp(1 - d / 130, 0.1, 1), pan(e.x, e.z), e.n || 1);
       // олени, срываясь, лают — эту тревогу слышно дальше топота
       if (d < 260 && (e.sp === 'maral' || e.sp === 'maralka' || e.sp === 'roe' || e.sp === 'king') && Math.random() < 0.7) g.audio.bark(clamp(1 - d / 260, 0.05, 1), pan(e.x, e.z), e.sp === 'roe', d);
       if (d < 90 && this.T - (this.fleeSaid || -99) > 12 && this.T - this.lastShotAt > 4) {
@@ -866,7 +888,7 @@ export class Hunt {
     if (!b.known) return info;
     info.name = a.name;
     info.color = RARITY[a.rar].color;
-    info.state = STATE_WORD[b.st] || '';
+    info.state = (b.st === ST.bugle && b.a.predator ? 'воет' : STATE_WORD[b.st]) || '';
     info.alert = b.st === ST.alert || b.st === ST.flee;
     info.wounded = !!(b.fl & AF.wounded);
     if (kit.optic.range) info.range = Math.round(t.dist);
