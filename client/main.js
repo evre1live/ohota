@@ -85,7 +85,9 @@ class Game {
     this.auto = settings.quality === 'auto';
     // на «авто» начинаем с того, что подобрали на этой машине в прошлый раз (calibrate), а не с «высокого»
     const was = this.auto && settings.autoQ && settings.autoQ.v === CALIB_V && QUALITIES.includes(settings.autoQ.tier) ? settings.autoQ : null;
-    this.gfx = new Gfx(this.canvas, q.get('q') || (this.auto ? (was ? was.tier : touch ? 'medium' : 'high') : settings.quality));
+    // ступень, с которой начнёт замер (calibrate): выбор прошлого замера, если автоподбор на ходу его потом снизил
+    const wasTier = was && QUALITIES.indexOf(was.cal) > QUALITIES.indexOf(was.tier) ? was.cal : was && was.tier;
+    this.gfx = new Gfx(this.canvas, q.get('q') || (this.auto ? (was ? wasTier : touch ? 'medium' : 'high') : settings.quality));
     setWarmer((root) => this.gfx.warm(root)); // текстуры загруженных моделей — видеокарте заранее и по одной (gfx.warm)
     this.perf = new Perf(this.gfx.renderer);
     this.tuner = newTuner();
@@ -1324,7 +1326,10 @@ class Game {
               this.tuner.wait = Math.min(240, this.tuner.wait * 2);
               this.tuner.good = 0;
             }
-          } else if (plan.work > TARGET_MS * 0.6) this.applyTune(plan.out);
+          } else if (plan.work > TARGET_MS * 0.6 && plan.work * 2.2 > plan.avg) this.applyTune(plan.out);
+          // Кадр сам по себе недорог, а приходят кадры редко — их сдерживает браузер (окно заслонено или свёрнуто
+          // не до конца: встроенный браузер Claude так рисует 16 кадров в секунду при цене кадра 10 мс). Упрощать
+          // картинку тут бесполезно: 01.12.2026 автоподбор так увёл Apple M4 с «высокого» на «среднее» за полминуты.
           else this.tuner.hold = 20;
         }
       }
@@ -1601,7 +1606,10 @@ class Game {
     this.camOverride = { p: [cx, groundH(cx, cz) + 2.2, cz], t: [tx, 1.2, tz], fov: 66 };
     let res;
     try {
-      const start = saved ? { tier: saved.tier, refl: saved.refl === false ? 0 : saved.refl === true ? 2 : saved.refl } : { tier: top };
+      // Начинаем с того, что выбрал прошлый замер (cal), а не автоподбор на ходу: его шаг вниз мог быть случайным
+      // (видеокарта не разогналась, браузер сдерживал кадры), а вверх по ступеням он не ходит — качество только убывало бы.
+      const was = saved && saved.cal && QUALITIES.indexOf(saved.cal) > QUALITIES.indexOf(saved.tier) ? { tier: saved.cal, refl: saved.calRefl } : saved;
+      const start = was ? { tier: was.tier, refl: was.refl === false ? 0 : was.refl === true ? 2 : was.refl } : { tier: top };
       let first = true;
       res = await pickQuality({ start, top, refl, cost: async (tier, r) => (await set(tier, r), this.frameCost(12, 4, first ? ((first = false), 'long') : true)) });
       await set(res.tier, res.refl);
@@ -1612,7 +1620,7 @@ class Game {
     // запас большой (кадр дешевле 8,5 мс) — «высокое» рисует больше точек: на 4K и 5K картинка резче
     g.setSharp(res.tier === 'high' && res.ms < 8.5);
     // top — потолок разрешения на эту загрузку: выше замеренного автоподбор на ходу не поднимает (perf.js, newTuner)
-    settings.autoQ = { gpu, tier: res.tier, scale: g.scale, top: g.scale, refl: g.reflLevel, sharp: g.sharp, ms: +res.ms.toFixed(1), v: CALIB_V, t: Date.now() };
+    settings.autoQ = { gpu, tier: res.tier, scale: g.scale, top: g.scale, refl: g.reflLevel, sharp: g.sharp, ms: +res.ms.toFixed(1), v: CALIB_V, t: Date.now(), cal: res.tier, calRefl: g.reflLevel };
     this.tuner = this.freshTuner();
     saveSettings();
     return (this.calib = { ...settings.autoQ, from: 'measured', log: res.log });
@@ -1653,7 +1661,7 @@ class Game {
       refl: this.auto && g.quality === 'high' && g.canPost ? g.reflLevel : 0, jit, busy
     });
     if (!out) return;
-    this.tunePlan = { out, n: 0, work: 0, up: !!(out.scale && out.scale > g.scale) };
+    this.tunePlan = { out, n: 0, work: 0, up: !!(out.scale && out.scale > g.scale), avg };
   }
   applyTune(out) {
     const g = this.gfx;
