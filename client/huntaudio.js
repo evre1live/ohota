@@ -1,8 +1,17 @@
-// Звуки охоты: выстрел с эхом по долине, затвор, манок и рёв марала, волчий вой, топот стада, шлепок пули.
-// Всё — синтез в браузере (записей пока нет): шум и тоны через фильтры. Добавляется к звуку игры (audio.js).
+// Звуки охоты: выстрел с эхом по долине, затвор, манок и рёв марала, волчий вой, топот стада, шлепок пули, шаги.
+// Каждый звук сначала пробует запись из дорожки охоты (public/audio/sfx-hunt.webm, собирается tools/sounds.mjs
+// из tools/sounds-hunt.json), и только если записи нет — синтезирует: шум и тоны через фильтры. Имена записей:
+//   есть — step_grass, step_stone, step_snow (шаги), hit_flesh (пуля в тушу; глуше и ниже — туша падает),
+//          hit_ground, hit_tree, hit_stone (пуля в землю, ствол, камень);
+//   ElevenLabs — shot, shot_tail (эхо), shot_far, bolt_open, bolt_close, round_in, dry_fire, bugle, bugle_king,
+//          call_bugle, howl, hooves, growl, bark_deer (лай оленухи; у него синтеза нет).
+// Если дорожка ещё грузится или браузер её не прочёл, звучит синтез.
+// Фон леса (утро, день, вечер) и шум реки — петли loop-forest_*.webm и loop-river.webm (audio.js, main.js).
+// Добавляется к звуку игры (audio.js).
 import { Audio2 } from './audio.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp1 = (x) => Math.max(-1, Math.min(1, x));
 const A = Audio2.prototype;
 
 /** Шум через фильтр с собственной огибающей: f0 → f1 за dur, пик через attack. */
@@ -75,11 +84,19 @@ A.shot = function (r) {
   const p = r ? r.power : 1;
   const out = this.via(1, 0, 0);
   this.duck(0.35, 1.4);
+  // запись: калибр крупнее — ниже; эхо — своей записью, а нет её — синтезом
+  if (this.one('shot', { vol: 1, rate: rnd(0.97, 1.03) / Math.pow(p, 0.25) })) {
+    if (!this.one('shot_tail', { vol: 0.75, rate: rnd(0.96, 1.04), delay: 0.04 })) this.shotEcho(out);
+    return;
+  }
   this.nz(out, { dur: 0.11, type: 'highpass', f0: 1800, f1: 600, vol: 0.9, attack: 0.001 });
   this.nz(out, { dur: 0.32, type: 'lowpass', f0: 5200 / p, f1: 300, q: 0.4, vol: 0.85, attack: 0.002 });
   this.tone(150 / p, 0.26, 'sine', 0.7, 38, 0, out);
   this.tone(92 / p, 0.34, 'triangle', 0.4, 30, 0.01, out);
-  // эхо: горы возвращают выстрел дважды и долго катят его по долине
+  this.shotEcho(out);
+};
+/** Эхо выстрела: горы возвращают его дважды и долго катят по долине. */
+A.shotEcho = function (out) {
   this.nz(out, { dur: 1.9, type: 'lowpass', f0: 1500, f1: 160, q: 0.3, vol: 0.2, attack: 0.07, delay: 0.09 });
   this.nz(this.via(0.5, -0.6, 900), { dur: 1.5, type: 'bandpass', f0: 700, f1: 240, q: 0.5, vol: 0.32, attack: 0.05, delay: 0.42 });
   this.nz(this.via(0.42, 0.65, 700), { dur: 1.9, type: 'bandpass', f0: 520, f1: 180, q: 0.5, vol: 0.3, attack: 0.08, delay: 0.86 });
@@ -88,19 +105,20 @@ A.shot = function (r) {
 /** Чужой выстрел: vol — насколько слышен, pan — с какой стороны, delay — когда долетит звук. */
 A.shotFar = function (vol, pan, delay = 0) {
   if (!this.ctx || vol < 0.02) return;
+  if (this.one('shot_far', { vol, pan, delay, lp: 600 + 5000 * vol * vol, rate: rnd(0.95, 1.05) })) return;
   const out = this.via(vol, pan, 600 + 5000 * vol * vol);
   this.nz(out, { dur: 0.3, type: 'lowpass', f0: 3000, f1: 250, q: 0.4, vol: 0.8, attack: 0.002, delay });
   this.tone(120, 0.3, 'sine', 0.5, 36, delay, out);
   this.nz(out, { dur: 2.0, type: 'lowpass', f0: 900, f1: 140, q: 0.3, vol: 0.3, attack: 0.1, delay: delay + 0.2 });
 };
 A.dry = function () {
-  if (!this.ctx) return;
+  if (!this.ctx || this.one('dry_fire', { vol: 0.6 })) return;
   this.nz(null, { dur: 0.03, type: 'bandpass', f0: 3200, f1: 2200, q: 3, vol: 0.2, attack: 0.001 });
   this.tone(1800, 0.02, 'square', 0.03);
 };
 /** Затвор: рукоять вверх и назад. */
 A.boltOpen = function () {
-  if (!this.ctx) return;
+  if (!this.ctx || this.one('bolt_open', { vol: 0.7, rate: rnd(0.97, 1.03) })) return;
   this.nz(null, { dur: 0.045, type: 'bandpass', f0: 2600, f1: 1700, q: 4, vol: 0.34, attack: 0.001 });
   this.tone(2100, 0.03, 'square', 0.035);
   this.nz(null, { dur: 0.12, type: 'bandpass', f0: 1200, f1: 2400, q: 2.5, vol: 0.2, attack: 0.02, delay: 0.07 });
@@ -108,7 +126,7 @@ A.boltOpen = function () {
 };
 /** Затвор: вперёд и рукоять вниз. */
 A.boltClose = function () {
-  if (!this.ctx) return;
+  if (!this.ctx || this.one('bolt_close', { vol: 0.75, rate: rnd(0.97, 1.03) })) return;
   this.nz(null, { dur: 0.11, type: 'bandpass', f0: 2300, f1: 1100, q: 2.5, vol: 0.2, attack: 0.02 });
   this.nz(null, { dur: 0.05, type: 'bandpass', f0: 2900, f1: 1800, q: 4, vol: 0.38, attack: 0.001, delay: 0.11 });
   this.tone(1500, 0.035, 'square', 0.04, null, 0.11);
@@ -116,7 +134,7 @@ A.boltClose = function () {
 };
 /** Патрон в магазин. */
 A.round = function () {
-  if (!this.ctx) return;
+  if (!this.ctx || this.one('round_in', { vol: 0.55, rate: rnd(0.95, 1.06) })) return;
   this.nz(null, { dur: 0.035, type: 'bandpass', f0: 3600, f1: 2400, q: 5, vol: 0.2, attack: 0.001 });
   this.tone(2900, 0.05, 'sine', 0.035, 2300);
   this.nz(null, { dur: 0.05, type: 'lowpass', f0: 700, f1: 300, q: 1, vol: 0.12, attack: 0.002, delay: 0.03 });
@@ -135,13 +153,27 @@ A.rustle = function () {
 /** Пуля попала в зверя: глухой шлепок, слышен с опозданием. */
 A.thump = function (vol, pan = 0, delay = 0) {
   if (!this.ctx) return;
+  if (this.one('hit_flesh', { vol: Math.min(1, vol), rate: rnd(0.92, 1.06), delay, pan, lp: 700 + 3300 * vol })) return;
   const out = this.via(vol, pan, 1400);
   this.nz(out, { dur: 0.12, type: 'lowpass', f0: 900, f1: 180, q: 1, vol: 0.9, attack: 0.002, delay });
   this.tone(110, 0.12, 'sine', 0.55, 60, delay, out);
 };
-/** Пуля ушла в землю, воду или дерево. */
+/** Зверь упал: глухой удар туши о землю. big — крупный зверь (ниже и громче). */
+A.fall = function (vol, pan = 0, big = true) {
+  if (!this.ctx || vol < 0.03) return;
+  if (this.one('hit_flesh', { vol: vol * (big ? 0.95 : 0.6), rate: big ? rnd(0.55, 0.64) : rnd(0.76, 0.86), pan, lp: 450 + 1800 * vol })) return;
+  this.nz(this.via(vol, pan, 600), { dur: 0.3, type: 'lowpass', f0: 400, f1: 90, q: 0.9, vol: 0.6, attack: 0.004 });
+};
+/** Пуля ушла в землю, камень, воду или дерево. */
 A.impact = function (what, vol, delay = 0) {
   if (!this.ctx) return;
+  const name = what === 'tree' ? 'hit_tree' : what === 'stone' ? 'hit_stone' : what === 'ground' ? 'hit_ground' : null;
+  const side = rnd(-0.3, 0.3);
+  if (name && this.one(name, { vol: vol * 0.75, rate: rnd(0.9, 1.1), delay, pan: side, lp: 1200 + 6000 * vol })) {
+    // рикошет: от камня — часто, от земли — изредка
+    if (what !== 'tree' && Math.random() < (what === 'stone' ? 0.5 : 0.18)) this.tone(rnd(2400, 3200), 0.5, 'sine', 0.05, 900, delay + 0.03, this.via(vol * 0.7, side, 0));
+    return;
+  }
   const out = this.via(vol * 0.7, rnd(-0.3, 0.3), 2600);
   if (what === 'tree') {
     this.nz(out, { dur: 0.07, type: 'bandpass', f0: 1500, f1: 700, q: 2, vol: 0.7, attack: 0.001, delay });
@@ -161,6 +193,9 @@ A.bugle = function (vol, pan = 0, king = false, dist = 0) {
   if (!this.ctx || vol < 0.02) return;
   const k = king ? 0.78 : rnd(0.94, 1.08);
   const delay = Math.min(1.5, dist / 340);
+  const lp = 900 + 6500 * vol * vol;
+  if (king && this.one('bugle_king', { vol: Math.min(1, vol * 1.3), pan, delay, lp })) return;
+  if (this.one('bugle', { vol: Math.min(1, vol * 1.3), pan, delay, lp, rate: king ? 0.82 : k })) return;
   const out = this.via(Math.min(1, vol * 1.3), pan, 900 + 6500 * vol * vol);
   const L = king ? 3.1 : 2.5;
   this.voice(out, {
@@ -182,6 +217,7 @@ A.call = function (c) {
   const clean = c ? c.charm : 0.5;
   const k = 0.9 + 0.1 * clean;
   this.duck(0.6, 2.4);
+  if (this.one('call_bugle', { vol: 0.8, rate: k })) return;
   const out = this.via(0.8, 0, 0);
   this.voice(out, {
     type: 'sawtooth', band: 1300, q: 1.1 + clean, harm: 0.5 - 0.3 * clean, vib: 22 - 12 * clean, vibHz: 6.5,
@@ -200,6 +236,11 @@ A.call = function (c) {
 A.howl = function (vol, pan = 0) {
   if (!this.ctx || vol < 0.02) return;
   const k = rnd(0.88, 1.1);
+  if (this.one('howl', { vol, pan, lp: 700 + 3000 * vol, rate: k })) {
+    // второй волк подхватывает
+    if (Math.random() < 0.6) this.one('howl', { vol: vol * 0.6, pan: clamp1(-pan * 0.5 + rnd(-0.3, 0.3)), lp: 900, rate: k * rnd(1.04, 1.12), delay: rnd(0.8, 1.6) });
+    return;
+  }
   const out = this.via(vol, pan, 700 + 3000 * vol);
   const L = rnd(2.8, 3.8);
   this.voice(out, {
@@ -214,9 +255,15 @@ A.howl = function (vol, pan = 0) {
     amp: [[0.2, 0.1], [0.7, 0.28], [2.2, 0.24], [2.9, 0.0001]]
   });
 };
+/** Олень лает, срываясь с места: тревога слышна дальше топота. roe — косуля (выше), dist — расстояние. Только запись. */
+A.bark = function (vol, pan = 0, roe = false, dist = 0) {
+  if (!this.ctx || vol < 0.03) return;
+  this.one('bark_deer', { vol: vol * 0.8, pan, delay: Math.min(0.8, dist / 340), lp: 1200 + 6000 * vol * vol, rate: roe ? rnd(1.18, 1.3) : rnd(0.92, 1.04) });
+};
 /** Топот стада, сорвавшегося с места: n — сколько зверей. */
 A.hooves = function (vol, pan = 0, n = 1) {
   if (!this.ctx || vol < 0.03) return;
+  if (this.one('hooves', { vol: vol * Math.min(1, 0.55 + n * 0.12), pan, lp: 500 + 2500 * vol, rate: rnd(0.92, 1.08) })) return;
   const out = this.via(vol, pan, 500 + 1500 * vol);
   const beats = Math.min(26, 8 + n * 5);
   let t = 0;
@@ -259,6 +306,7 @@ A.ping = function (mine) {
 A.bite = function () {
   if (!this.ctx) return;
   this.duck(0.4, 0.8);
+  if (this.one('growl', { vol: 0.9 })) return void this.one('hit_flesh', { vol: 0.7, rate: 1.2 });
   this.voice(null, { type: 'sawtooth', band: 500, q: 0.9, vib: 30, vibHz: 28, pitch: [[0, 160], [0.25, 110], [0.5, 90]], amp: [[0.02, 0.4], [0.3, 0.3], [0.5, 0.0001]] });
   this.nz(null, { dur: 0.16, type: 'lowpass', f0: 900, f1: 200, q: 1, vol: 0.6, attack: 0.002 });
   this.tone(70, 0.3, 'sine', 0.5, 40);
@@ -272,6 +320,14 @@ A.footstep = function (kind, heavy, quiet) {
     if (this.one(heavy ? 'land' : 'step_wood', { vol: 0.3 * v, rate: rnd(0.93, 1.08), pan: side })) return;
     return this.nz(null, { dur: 0.07, type: 'lowpass', f0: 300, f1: 140, q: 1.5, vol: 0.28 * v });
   }
+  if (kind === 'water') {
+    // вброд: плеск у ног и журчание
+    this.nz(null, { dur: 0.3, type: 'bandpass', f0: 1500, f1: 450, q: 0.7, vol: 0.17 * v, attack: 0.03 });
+    this.nz(null, { dur: 0.22, type: 'highpass', f0: 3800, f1: 2200, q: 0.5, vol: 0.05 * v, attack: 0.01, delay: 0.06 });
+    return;
+  }
+  if (this.one(kind === 'stone' ? 'step_stone' : kind === 'snow' ? 'step_snow' : 'step_grass', { vol: (kind === 'stone' ? 0.34 : 0.3) * v, rate: rnd(0.9, 1.08), pan: side })) return;
+  // запасной путь — записи «Рыбака»: шаг по песку и шорох
   if (this.one('step_sand', { vol: (kind === 'stone' ? 0.28 : 0.2) * v, rate: kind === 'stone' ? rnd(1.15, 1.3) : rnd(0.86, 1.02), pan: side })) {
     // по траве и палой листве — ещё и шорох
     if (kind === 'grass') this.nz(this.via(0.5 * v, side, 0), { dur: 0.13, type: 'bandpass', f0: 2600, f1: 4200, q: 0.5, vol: 0.06, attack: 0.02 });

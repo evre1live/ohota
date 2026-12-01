@@ -156,6 +156,8 @@ export class Hunt {
     } else if (e.t === 'flee') {
       const d = dist(e.x, e.z);
       if (d < 130) g.audio.hooves(clamp(1 - d / 130, 0.1, 1), pan(e.x, e.z), e.n || 1);
+      // олени, срываясь, лают — эту тревогу слышно дальше топота
+      if (d < 260 && (e.sp === 'maral' || e.sp === 'maralka' || e.sp === 'roe' || e.sp === 'king') && Math.random() < 0.7) g.audio.bark(clamp(1 - d / 260, 0.05, 1), pan(e.x, e.z), e.sp === 'roe', d);
       if (d < 90 && this.T - (this.fleeSaid || -99) > 12 && this.T - this.lastShotAt > 4) {
         this.fleeSaid = this.T;
         g.ui.toast(`${ANIMAL_BY_ID[e.sp].name}: вас заметили — ${e.n > 1 ? 'стадо уходит' : 'зверь уходит'}`, '', 2600);
@@ -166,6 +168,9 @@ export class Hunt {
       // шлепок пули слышен с опозданием — звук идёт 340 м/с
       if (d < 400) g.audio.thump(clamp(1.1 - d / 400, 0.1, 1), pan(e.x, e.z), e.by === g.me.id ? d / 340 : 0);
     } else if (e.t === 'die') {
+      // туша оседает на землю: глухой удар (слышно метров на сто пятьдесят)
+      const d = dist(e.x, e.z);
+      if (d < 150) g.audio.fall(clamp(1 - d / 150, 0.05, 1), pan(e.x, e.z), (ANIMAL_BY_ID[e.sp] || {}).L > 1);
       if (e.by === g.me.id) {
         const a = ANIMAL_BY_ID[e.sp];
         g.ui.banner(`${a.name} добыт`, a.rar >= 4 ? 'legend' : 'good', 2600);
@@ -391,7 +396,8 @@ export class Hunt {
         const h = groundH(x, z);
         if (y <= Math.max(h, 0)) {
           hitT = t;
-          what = h < 0 ? 'water' : 'ground';
+          // на крутом склоне и у самой воды под пулей камень, а не земля (для звука удара)
+          what = h < 0 ? 'water' : h < 0.6 || Math.hypot(groundH(x + 0.6, z) - groundH(x - 0.6, z), groundH(x, z + 0.6) - groundH(x, z - 0.6)) > 1.0 ? 'stone' : 'ground';
           break;
         }
         if (b.t + t / sp > 0.012 && y - h < 6 && blocksAt(x, z)) {

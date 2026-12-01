@@ -111,8 +111,10 @@ class Game {
     this.ripples = new Ripples(this.gfx.renderer, touch ? 128 : 256).bind(W.water.uniforms);
     this.fx.field = this.ripples;
     this.audio = new Audio2();
+    this.audio.wantTapes(['hunt']); // шаги, удары пули, а со временем выстрел и голоса зверей — грузятся с первым звуком
     // звук места: лес у реки — птицы днём, сверчки ночью, гагары на озере на заре
-    this.audio.site = { surf: 0.12, gulls: false, birds: 'forest', beds: { lake: [0.3, 0.14, 0.4] }, loons: true };
+    // forest — записанный лес по часам (утро, день, вечер; audio.js), пока его нет — синтезированные птицы
+    this.audio.site = { surf: 0.12, gulls: false, birds: 'forest', forest: 1, beds: { lake: [0.3, 0.14, 0.4] }, loons: true };
     this.audio.setMusicStyle('pine');
     // шаги: трава, галька у воды, доски моста, вода по колено
     this.player.onStep = (land) => {
@@ -121,7 +123,7 @@ class Game {
         this.audio.splash(0.3 + p.wade * 0.5, land ? 0.45 : 0.2);
         this.fx.ripple(p.x, p.z, 0.6 + p.wade, 0.9);
         if (this.fauna.scare) this.fauna.scare(p.x, p.z, 2.8);
-      } else this.audio.footstep(p.onDeck || p.perch ? 'wood' : groundH(p.x, p.z) < 0.5 ? 'stone' : 'grass', land, p.crouch);
+      } else this.audio.footstep(p.onDeck || p.perch ? 'wood' : p.wade > 0.12 ? 'water' : groundH(p.x, p.z) < 0.5 ? 'stone' : 'grass', land, p.crouch);
     };
     this.state = 'title';
     this.solo = false;
@@ -1065,6 +1067,13 @@ class Game {
         };
         if (FALLS.length) hear('waterfall', FALLS[0].bx ?? FALLS[0].x, FALLS[0].bz ?? FALLS[0].z, 90, 0.6);
         if (CAMPFIRE) hear('fire', CAMPFIRE.x, CAMPFIRE.z, 18, 0.5);
+        // река: слышна метров за семьдесят пять, с той стороны, где русло (направление — против роста расстояния до него)
+        const rd = riverD(pl.x, pl.z);
+        if (rd < 80) {
+          const gx = riverD(pl.x + 1.5, pl.z) - riverD(pl.x - 1.5, pl.z), gz = riverD(pl.x, pl.z + 1.5) - riverD(pl.x, pl.z - 1.5);
+          const gl = Math.hypot(gx, gz) || 1;
+          hear('river', pl.x - (gx / gl) * rd, pl.z - (gz / gl) * rd, 75, 0.5);
+        } else this.audio.place('river', 1e3, 75, 0);
       }
       h.update(dt, T, this.hours, i, free);
       pl.update(dt, i, free && !h.down);

@@ -464,7 +464,8 @@ export class Audio2 {
       if (this.site.gulls !== false && this.night < 0.5 && Math.random() < 0.5 * (1 - (this.wet || 0))) this.gull(t);
       // лес у озера: днём поют птицы (в дождь молчат), ночью их сменяют сверчки; в тропиках — свои птицы
       const wet = this.wet || 0;
-      if (this.site.birds && this.night < 0.35 && Math.random() < 0.8 * (1 - wet)) (this.site.birds === 'tropic' ? this.tropicBird(t) : this.bird(t));
+      // когда звучит записанный лес (site.forest), синтезированных птиц меньше — только изредка поверх
+      if (this.site.birds && this.night < 0.35 && Math.random() < 0.8 * (1 - wet) * (this.forestRec ? 0.25 : 1)) (this.site.birds === 'tropic' ? this.tropicBird(t) : this.bird(t));
       // сверчки: ночью — запись, а пока её нет — синтез
       const ck = this.site.crickets ?? 1;
       const crickets = this.bed('crickets', this.night > 0.4 ? 0.075 * ck * this.night * (1 - 0.7 * wet) : 0, { tc: 2.5 });
@@ -479,6 +480,16 @@ export class Audio2 {
       for (const [name, [day, nite, rainK = 0.5]] of Object.entries(this.site.beds || {})) {
         const v = (day + (nite - day) * this.night) * (1 - rainK * wet);
         this.bed(name, Math.max(0, v), { tc: 3 });
+      }
+      // лес «Охоты» (записи): утро, день и вечер плавно сменяют друг друга по часам долины; ночью — сверчки (выше)
+      if (this.site.forest) {
+        const h = this.hours ?? 12;
+        const bump = (a, b, c, d) => (h <= a || h >= d ? 0 : h < b ? (h - a) / (b - a) : h <= c ? 1 : (d - h) / (d - c));
+        const k = this.site.forest * (1 - 0.6 * wet);
+        const mo = this.bed('forest_morning', 0.32 * k * bump(4.6, 6.2, 8.6, 10.4), { tc: 4 });
+        const dy = this.bed('forest_day', 0.3 * k * bump(8.6, 10.4, 16.2, 18.2), { tc: 4 });
+        const ev = this.bed('forest_evening', 0.3 * k * bump(16.2, 18.2, 20.6, 22.2), { tc: 4 });
+        this.forestRec = mo || dy || ev;
       }
       // гагары на озере: на рассвете, на закате и ночью — далеко над водой, с эхом
       if (this.site.loons && (this.hours < 8.5 || this.hours > 19) && Math.random() < 0.16 * (1 - wet)) {

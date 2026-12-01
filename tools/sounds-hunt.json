@@ -1,0 +1,267 @@
+{
+  "tape": "hunt",
+  "out": "public/audio/sfx-hunt.webm",
+  "gap": 0.1,
+  "kbps": 64,
+  "about": "Звуки охоты. kenney/ — набор Kenney «Impact Sounds», CC0 (tools/sound-src/kenney/LICENSE-CC0.txt), копия с github.com/Boyquotes/kenney-impact-sounds-for-godot. el/ — ElevenLabs Sound Effects v3, холст «Охота — звуки (этап 4)» (flow 4tnESg2s9LEJu3wFb2aO), 01.12.2026; описания — в claude/ohota-4.md.",
+  "sounds": [
+    {
+      "name": "step_grass",
+      "files": [
+        "kenney/footstep_grass_000.ogg",
+        "kenney/footstep_grass_001.ogg",
+        "kenney/footstep_grass_002.ogg",
+        "kenney/footstep_grass_003.ogg",
+        "kenney/footstep_grass_004.ogg"
+      ],
+      "peak": -5,
+      "maxDur": 0.42,
+      "fade": 0.14
+    },
+    {
+      "name": "step_stone",
+      "files": [
+        "kenney/footstep_concrete_000.ogg",
+        "kenney/footstep_concrete_001.ogg",
+        "kenney/footstep_concrete_002.ogg",
+        "kenney/footstep_concrete_003.ogg",
+        "kenney/footstep_concrete_004.ogg"
+      ],
+      "peak": -5,
+      "maxDur": 0.3
+    },
+    {
+      "name": "step_snow",
+      "files": [
+        "kenney/footstep_snow_000.ogg",
+        "kenney/footstep_snow_001.ogg",
+        "kenney/footstep_snow_002.ogg",
+        "kenney/footstep_snow_003.ogg",
+        "kenney/footstep_snow_004.ogg"
+      ],
+      "peak": -5,
+      "maxDur": 0.42,
+      "fade": 0.1
+    },
+    {
+      "name": "hit_flesh",
+      "files": [
+        "kenney/impact_soft_heavy_000.ogg",
+        "kenney/impact_soft_heavy_001.ogg",
+        "kenney/impact_soft_heavy_002.ogg",
+        "kenney/impact_soft_heavy_003.ogg",
+        "kenney/impact_soft_heavy_004.ogg"
+      ],
+      "peak": -2,
+      "maxDur": 0.4,
+      "fade": 0.12
+    },
+    {
+      "name": "hit_ground",
+      "files": [
+        "kenney/impact_soft_medium_000.ogg",
+        "kenney/impact_soft_medium_001.ogg",
+        "kenney/impact_soft_medium_002.ogg",
+        "kenney/impact_soft_medium_003.ogg",
+        "kenney/impact_soft_medium_004.ogg"
+      ],
+      "peak": -3,
+      "maxDur": 0.3,
+      "fade": 0.1
+    },
+    {
+      "name": "hit_tree",
+      "files": [
+        "kenney/impact_wood_medium_000.ogg",
+        "kenney/impact_wood_medium_001.ogg",
+        "kenney/impact_wood_medium_002.ogg",
+        "kenney/impact_wood_medium_003.ogg",
+        "kenney/impact_wood_medium_004.ogg"
+      ],
+      "peak": -3,
+      "maxDur": 0.32,
+      "fade": 0.1
+    },
+    {
+      "name": "hit_stone",
+      "files": [
+        "kenney/impact_mining_000.ogg",
+        "kenney/impact_mining_001.ogg",
+        "kenney/impact_mining_002.ogg",
+        "kenney/impact_mining_003.ogg",
+        "kenney/impact_mining_004.ogg"
+      ],
+      "peak": -4,
+      "maxDur": 0.45,
+      "fade": 0.15
+    },
+    {
+      "name": "shot",
+      "files": [
+        "el/01_shot_a.mp3",
+        "el/02_shot_b.mp3"
+      ],
+      "peak": -1,
+      "hp": 30
+    },
+    {
+      "name": "shot_tail",
+      "files": [
+        "el/03_shot_tail_a.mp3",
+        "el/04_shot_tail_b.mp3"
+      ],
+      "peak": -5,
+      "hp": 30,
+      "maxDur": 3.6,
+      "fade": 0.8
+    },
+    {
+      "name": "shot_far",
+      "files": [
+        "el/05_shot_far_a.mp3",
+        "el/06_shot_far_b.mp3"
+      ],
+      "peak": -3,
+      "maxDur": 2.8,
+      "fade": 0.7
+    },
+    {
+      "name": "bolt_open",
+      "files": [
+        "el/07_bolt_open_a.mp3",
+        "el/08_bolt_open_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 160,
+      "trimDb": -58,
+      "maxDur": 0.45,
+      "fade": 0.1,
+      "pre": 0.12
+    },
+    {
+      "name": "bolt_close",
+      "files": [
+        "el/09_bolt_close_a.mp3",
+        "el/10_bolt_close_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 160,
+      "trimDb": -58,
+      "maxDur": 0.5,
+      "fade": 0.1,
+      "pre": 0.2
+    },
+    {
+      "name": "round_in",
+      "files": [
+        "el/11_round_in_a.mp3",
+        "el/12_round_in_b.mp3"
+      ],
+      "peak": -6,
+      "hp": 160,
+      "trimDb": -54,
+      "pre": 0.04,
+      "maxDur": 0.3
+    },
+    {
+      "name": "dry_fire",
+      "files": [
+        "el/13_dry_fire_a.mp3",
+        "el/14_dry_fire_b.mp3"
+      ],
+      "peak": -8,
+      "hp": 160,
+      "trimDb": -48
+    },
+    {
+      "name": "bugle",
+      "files": [
+        "el/15_bugle_a.mp3",
+        "el/16_bugle_b.mp3"
+      ],
+      "peak": -3,
+      "hp": 60
+    },
+    {
+      "name": "bugle_king",
+      "files": [
+        "el/17_bugle_king_a.mp3",
+        "el/18_bugle_king_b.mp3"
+      ],
+      "peak": -2,
+      "hp": 40
+    },
+    {
+      "name": "call_bugle",
+      "files": [
+        "el/19_call_bugle_a.mp3",
+        "el/20_call_bugle_b.mp3"
+      ],
+      "peak": -3,
+      "hp": 80
+    },
+    {
+      "name": "howl",
+      "files": [
+        "el/21_howl_a.mp3",
+        "el/22_howl_b.mp3"
+      ],
+      "peak": -3,
+      "hp": 80
+    },
+    {
+      "name": "hooves",
+      "files": [
+        "el/23_hooves_a.mp3",
+        "el/24_hooves_b.mp3"
+      ],
+      "peak": -3,
+      "hp": 40
+    },
+    {
+      "name": "growl",
+      "files": [
+        "el/25_growl_a.mp3",
+        "el/26_growl_b.mp3"
+      ],
+      "peak": -2,
+      "hp": 60
+    },
+    {
+      "name": "bark_deer",
+      "files": [
+        "el/27_bark_deer_a.mp3",
+        "el/28_bark_deer_b.mp3"
+      ],
+      "peak": -4,
+      "hp": 80,
+      "trimDb": -45
+    }
+  ],
+  "loops": [
+    {
+      "name": "forest_morning",
+      "file": "el/29_amb_morning.mp3",
+      "ch": 2,
+      "rms": -27
+    },
+    {
+      "name": "forest_day",
+      "file": "el/30_amb_day.mp3",
+      "ch": 2,
+      "rms": -29
+    },
+    {
+      "name": "forest_evening",
+      "file": "el/31_amb_evening.mp3",
+      "ch": 2,
+      "rms": -27
+    },
+    {
+      "name": "river",
+      "file": "el/32_river.mp3",
+      "ch": 1,
+      "rms": -22
+    }
+  ]
+}
