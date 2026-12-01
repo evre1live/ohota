@@ -12,7 +12,12 @@ import { surfaceU } from './surface.js';
 const CELL = 12; // размер клетки, по которым разложены места
 const _c = new THREE.Color();
 const FLOWERS = ['#a77bff', '#8f63f2', '#f08bd0', '#ffffff', '#ffd23f', '#b99cff'].map((h) => new THREE.Color(h));
-const STEP = 0.82; // шаг между пучками
+// свечи люпина и иван-чая: высокие, видны издалека — по ним луг читается как цветущий, а не как зелёный ковёр
+const SPIKES = ['#7d5cf0', '#9a6cff', '#5f6ff2', '#e06fc0', '#c95ad6', '#f3ecff'].map((h) => new THREE.Color(h));
+const STRAW = new THREE.Color('#cfae62'); // выгоревшая осенняя трава
+const RUST = new THREE.Color('#b8632c'); // рыжая осока
+const STEP = 0.6; // шаг между пучками
+const NEAR = 17; // ближе — пучок из семи травинок, дальше — из трёх (их оттуда не сосчитать, а вершин вдвое меньше)
 
 function hash2(ix, iz, seed) {
   let h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041)) | 0;
@@ -20,17 +25,21 @@ function hash2(ix, iz, seed) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Пучок: семь травинок веером, каждая — узкий клин из трёх треугольников; высота пучка 1. */
-function tuftGeometry() {
+/**
+ * Пучок: травинки веером, каждая — клин из трёх треугольников; высота пучка 1. only — какие из семи травинок взять:
+ * дальний пучок — три из тех же семи (шире), так что на границе ближних и дальних пучок не «перескакивает».
+ */
+function tuftGeometry(only = null, wide = 1) {
   const pos = [];
   const col = [];
   const tint = [];
   const BLADES = 7;
   for (let i = 0; i < BLADES; i++) {
+    if (only && !only.includes(i)) continue;
     const a = (i / BLADES) * TAU + (i % 2) * 0.5;
     const lean = 0.22 + 0.5 * ((i * 0.618) % 1); // насколько травинка отклонена наружу
     const h = 0.62 + 0.38 * ((i * 0.37 + 0.2) % 1);
-    const w = 0.07;
+    const w = 0.085 * wide;
     const dx = Math.cos(a);
     const dz = Math.sin(a);
     const px = -dz;
@@ -87,6 +96,44 @@ function flowerGeometry() {
     const p2 = [0.04 + Math.cos(a2) * R * 0.3, cy, 0.02 + Math.sin(a2) * R * 0.3];
     tri(p0, p1, p2, [1, 1, 1], 1);
     tri([0.04, cy + 0.03, 0.02], p0, p2, [1.0, 0.82, 0.2], 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aTint', new THREE.Float32BufferAttribute(tint, 1));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+
+/** Свеча люпина: стебель, пальчатые листья у основания и четыре яруса лепестков, сужающихся кверху; высота 1. */
+function spikeGeometry() {
+  const pos = [];
+  const col = [];
+  const tint = [];
+  const tri = (a, b, c, color, t) => {
+    pos.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) {
+      col.push(...color);
+      tint.push(t);
+    }
+  };
+  const STEM = [0.3, 0.55, 0.22];
+  for (const [dx, dz] of [[1, 0], [0, 1]]) tri([-dx * 0.03, 0, -dz * 0.03], [dx * 0.03, 0, dz * 0.03], [0, 0.6, 0], STEM, 0);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + 0.3;
+    tri([0, 0.12, 0], [Math.cos(a) * 0.3, 0.26, Math.sin(a) * 0.3], [Math.cos(a + 0.5) * 0.2, 0.2, Math.sin(a + 0.5) * 0.2], [0.3, 0.6, 0.24], 0);
+  }
+  // соцветие: ярусы-воронки, каждый — шесть лепестков; нижние шире и темнее
+  const TIERS = 5;
+  for (let k = 0; k < TIERS; k++) {
+    const y0 = 0.42 + (k / TIERS) * 0.56;
+    const r = 0.15 * (1 - (k / TIERS) * 0.72);
+    const sh = 0.78 + 0.3 * (k / (TIERS - 1));
+    for (let i = 0; i < 6; i++) {
+      const a0 = ((i + (k % 2) * 0.5) / 6) * TAU;
+      const a1 = a0 + TAU / 6;
+      tri([0, y0 + 0.13, 0], [Math.cos(a0) * r, y0, Math.sin(a0) * r], [Math.cos(a1) * r, y0, Math.sin(a1) * r], [sh, sh, sh], 1);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -161,16 +208,19 @@ export class GrassField {
    * tint(x, z, out) — цвет травы в точке (и сколько там травы, 0…1 — возвращает число): из world.js, чтобы пучки были
    * того же оттенка, что земля под ними.
    */
-  constructor(scene, tint, { max = 9000, maxFlowers = 1400 } = {}) {
-    this.cells = new Map(); // "ix,iz" → { tufts: Float32Array (x, y, z, размер, поворот, r, g, b), flowers: … }
+  constructor(scene, tint, { max = 4200, maxFar = 15000, maxFlowers = 1800, maxSpikes = 1400 } = {}) {
+    this.cells = new Map(); // "ix,iz" → { tufts: Float32Array (x, y, z, размер, поворот, r, g, b), flowers: …, spikes: … }
     this.far = 0;
     this.last = null;
     this.U = { uFar: { value: 44 } };
     this.count = { tufts: 0, flowers: 0 };
     const mat = grassMaterial(this.U);
     this.tufts = new THREE.InstancedMesh(tuftGeometry(), mat, max);
+    this.tuftsFar = new THREE.InstancedMesh(tuftGeometry([0, 2, 5], 1.7), mat, maxFar);
     this.flowers = new THREE.InstancedMesh(flowerGeometry(), mat, maxFlowers);
-    for (const m of [this.tufts, this.flowers]) {
+    this.spikes = new THREE.InstancedMesh(spikeGeometry(), mat, maxSpikes);
+    this.meshes = [this.tufts, this.tuftsFar, this.flowers, this.spikes];
+    for (const m of this.meshes) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
       m.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -195,6 +245,7 @@ export class GrassField {
     const c = _c;
     const tufts = [];
     const flowers = [];
+    const spikes = [];
     const x0 = cx * CELL, z0 = cz * CELL;
     if (valleyD(x0 + CELL / 2, z0 + CELL / 2) < 26)
       for (let iz = Math.ceil(z0 / STEP); iz * STEP < z0 + CELL; iz++)
@@ -215,11 +266,27 @@ export class GrassField {
           const patch = fbm2(x * 0.07 + 40, z * 0.07 + 11, 2);
           if (hash2(ix, iz, 5) < 0.02 + 0.22 * Math.max(0, patch - 0.56) * 4 + (mead > 0.05 ? 0.2 * Math.max(0, patch - 0.38) * 3 : 0)) {
             // цветок: у поляны свой цвет — люпины лиловые и розовые, тысячелистник белый, пижма жёлтая
-            const fc = FLOWERS[Math.floor(fbm2(x * 0.045 + 7, z * 0.045 + 19, 2) * 2.2 * FLOWERS.length) % FLOWERS.length];
-            flowers.push(x, y, z, 0.3 + hash2(ix, iz, 6) * 0.26, hash2(ix, iz, 7) * TAU, fc.r, fc.g, fc.b);
-          } else tufts.push(x, y - 0.02, z, (0.24 + 0.24 * hash2(ix, iz, 6)) * (0.75 + 0.6 * clump) * (1 + 0.5 * mead), hash2(ix, iz, 7) * TAU, c.r * k, c.g * k * 1.03, c.b * k);
+            const drift = fbm2(x * 0.045 + 7, z * 0.045 + 19, 2);
+            if (hash2(ix, iz, 8) < 0.34 + 0.2 * mead) {
+              // свечи растут куртинами одного цвета, вперемешку с соседним
+              const sc = SPIKES[(Math.floor(drift * 2.6 * SPIKES.length) + (hash2(ix, iz, 9) < 0.25 ? 1 : 0)) % SPIKES.length];
+              spikes.push(x, y - 0.02, z, 0.5 + hash2(ix, iz, 6) * 0.42, hash2(ix, iz, 7) * TAU, sc.r, sc.g, sc.b);
+            } else {
+              const fc = FLOWERS[Math.floor(drift * 2.2 * FLOWERS.length) % FLOWERS.length];
+              flowers.push(x, y, z, 0.3 + hash2(ix, iz, 6) * 0.26, hash2(ix, iz, 7) * TAU, fc.r, fc.g, fc.b);
+            }
+          } else {
+            // осень: часть травы выгорела до соломы (пятнами), кое-где рыжая осока; высокие пучки — всегда сухие
+            const dryN = fbm2(x * 0.09 + 21, z * 0.09 + 5, 2);
+            const tall = hash2(ix, iz, 10) < 0.1 + 0.1 * mead;
+            const dry = tall ? 0.75 : Math.max(0, Math.min(1, (dryN - 0.42) * 3.2)) * (0.45 + 0.55 * hash2(ix, iz, 11));
+            c.lerp(STRAW, dry * 0.52);
+            if (hash2(ix, iz, 12) < 0.05) c.lerp(RUST, 0.5);
+            const size = Math.min(1.05, (0.3 + 0.3 * hash2(ix, iz, 6)) * (0.75 + 0.6 * clump) * (1 + 0.3 * mead) * (tall ? 1.55 : 1));
+            tufts.push(x, y - 0.02, z, size, hash2(ix, iz, 7) * TAU, c.r * k, c.g * k * 1.03, c.b * k);
+          }
         }
-    out = { tufts: new Float32Array(tufts), flowers: new Float32Array(flowers), x: x0 + CELL / 2, z: z0 + CELL / 2 };
+    out = { tufts: new Float32Array(tufts), flowers: new Float32Array(flowers), spikes: new Float32Array(spikes), x: x0 + CELL / 2, z: z0 + CELL / 2 };
     this.cells.set(key, out);
     this.total.tufts += tufts.length / 8;
     this.total.flowers += flowers.length / 8;
@@ -231,7 +298,7 @@ export class GrassField {
     this.far = far;
     this.U.uFar.value = far || 1;
     this.last = null;
-    this.tufts.visible = this.flowers.visible = far > 0;
+    for (const m of this.meshes) m.visible = far > 0;
   }
   /**
    * Каждый кадр. Работа разбита так, чтобы на ходу не было рывков:
@@ -275,43 +342,60 @@ export class GrassField {
     if (!fresh && moved < 3) return;
     this.last = { x: p.x, z: p.z };
     const R2 = R * R;
-    const fill = (mesh, kind, wide) => {
-      let n = 0;
-      const max = mesh.instanceMatrix.count;
-      const to = mesh.instanceMatrix.array;
-      const col = mesh.instanceColor.array;
-      for (let iz = d0; iz <= d1 && n < max; iz++)
-        for (let ix = c0; ix <= c1 && n < max; ix++) {
-          const cell = this.cells.get(ix + ',' + iz);
-          if (!cell) continue; // ещё не посажена — появится через кадр-другой
+    // Клетки — от ближних к дальним. Если буфер кончится (на телефоне он меньше), трава оборвётся кругом вдали;
+    // при обходе по сетке она обрывалась с одного боку — проплешиной у самых ног.
+    const order = [];
+    for (let iz = d0; iz <= d1; iz++)
+      for (let ix = c0; ix <= c1; ix++) {
+        const cell = this.cells.get(ix + ',' + iz);
+        if (!cell) continue; // ещё не посажена — появится через кадр-другой
+        const d = Math.hypot((ix + 0.5) * CELL - p.x, (iz + 0.5) * CELL - p.z);
+        if (d < R + CELL * 0.75) order.push({ d, cell });
+      }
+    order.sort((a, b) => a.d - b.d);
+    // near — ближний меш, far — дальний (для пучков: за NEAR метров пучок проще); split — где между ними граница
+    const fill = (near, far, kind, wide, split) => {
+      const S2 = split * split;
+      const M = [near, far || near];
+      const n = [0, 0];
+      for (const { cell } of order) {
           const a = cell[kind];
-          for (let i = 0; i < a.length && n < max; i += 8) {
+          for (let i = 0; i < a.length; i += 8) {
             const dx = a[i] - p.x, dz = a[i + 2] - p.z;
-            if (dx * dx + dz * dz > R2) continue;
-            const sy = a[i + 3], sx = sy * wide;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > R2) continue;
+            const w = far && d2 > S2 ? 1 : 0;
+            const mesh = M[w];
+            const k = far ? n[w] : n[0];
+            if (k >= mesh.instanceMatrix.count) continue;
+            const to = mesh.instanceMatrix.array, col = mesh.instanceColor.array;
+            // высокий пучок — выше, но не шире: иначе метровые травинки выходят лопухами в ладонь шириной
+            const sy = a[i + 3], sx = Math.min(sy, 0.6) * wide;
             const c = Math.cos(a[i + 4]) * sx, s = Math.sin(a[i + 4]) * sx;
-            const o = n * 16;
+            const o = k * 16;
             to[o] = c; to[o + 1] = 0; to[o + 2] = -s; to[o + 3] = 0;
             to[o + 4] = 0; to[o + 5] = sy; to[o + 6] = 0; to[o + 7] = 0;
             to[o + 8] = s; to[o + 9] = 0; to[o + 10] = c; to[o + 11] = 0;
             to[o + 12] = a[i]; to[o + 13] = a[i + 1]; to[o + 14] = a[i + 2]; to[o + 15] = 1;
-            col[n * 3] = a[i + 5];
-            col[n * 3 + 1] = a[i + 6];
-            col[n * 3 + 2] = a[i + 7];
-            n++;
+            col[k * 3] = a[i + 5];
+            col[k * 3 + 1] = a[i + 6];
+            col[k * 3 + 2] = a[i + 7];
+            n[far ? w : 0]++;
           }
         }
-      mesh.count = n;
-      // видеокарте — только занятая часть буфера
-      for (const [attr, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]]) {
-        attr.clearUpdateRanges();
-        attr.addUpdateRange(0, Math.max(1, n) * size);
-        attr.needsUpdate = true;
+      for (const [mesh, cnt] of far ? [[near, n[0]], [far, n[1]]] : [[near, n[0]]]) {
+        mesh.count = cnt;
+        // видеокарте — только занятая часть буфера
+        for (const [attr, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]]) {
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(0, Math.max(1, cnt) * size);
+          attr.needsUpdate = true;
+        }
       }
-      return n;
+      return n[0] + n[1];
     };
-    this.count.tufts = fill(this.tufts, 'tufts', 1.25);
-    this.count.flowers = fill(this.flowers, 'flowers', 1);
+    this.count.tufts = fill(this.tufts, this.tuftsFar, 'tufts', 1.45, NEAR);
+    this.count.flowers = fill(this.flowers, null, 'flowers', 1, 0) + fill(this.spikes, null, 'spikes', 1, 0);
     // долина большая: клетки далеко за спиной забываем, иначе память растёт весь поход
     if (this.cells.size > 520)
       for (const [key, c] of this.cells) {

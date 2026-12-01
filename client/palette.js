@@ -118,10 +118,10 @@ export const PALETTES = {
     name: 'Рябиновый кряж',
     tone: { sat: 1.3, vib: 0.12, con: 1.1, toe: 0.62, sh: [0.93, 0.98, 1.1], hi: [1.06, 1.0, 0.92] },
     keys: vary(DAY, {
-      zen: [0.012, 0.94, 0.95], hor: [-0.012, 0.96, 1.0], sun: [-0.012, 1.12, 1.0], sunI: 1.0, hemiS: [0.01, 0.96, 0.98], hemiG: [0.02, 1.05, 0.92], hemiI: 0.98,
+      zen: [0.0, 1.0, 0.95], hor: [-0.012, 0.96, 1.0], sun: [-0.012, 1.12, 1.0], sunI: 1.0, hemiS: [0.01, 0.96, 0.98], hemiG: [0.02, 1.05, 0.92], hemiI: 0.98,
       fog: [0.012, 0.9, 1.0], wS: [-0.02, 0.86, 0.92], wD: [-0.07, 0.8, 0.72], cloud: [0, 1.05, 1.0]
     }),
-    water: { clear: 0.085, pathMin: 0.36, fres: 0.74, net: 0.28, deepAt: 9, netDeep: 0.8, netTint: 0.55, seaDeep: 0.4, bedNet: 0.9, bedTint: 0.5, bedFog: 0.06, bedDeep: 0.66, moonPath: [4, 42], edge: 0.6, surf: [0.25, 0.6] },
+    water: { clear: 0.085, pathMin: 0.36, fres: 0.74, net: 0.28, deepAt: 9, netDeep: 0.8, netTint: 0.55, seaDeep: 0.4, bedNet: 0.62, bedTint: 0.5, bedFog: 0.06, bedDeep: 0.66, moonPath: [4, 42], edge: 0.6, surf: [0.25, 0.6] },
     post: { bloom: 0.16, thr: 0.98, vig: 0.3 },
     fog: { near: 120, far: 1500 }
   },

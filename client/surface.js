@@ -191,7 +191,10 @@ vec3 paintRock(vec3 wp, vec3 n, float near) {
   vec3 w = abs(n); w = w * w * w * w; w /= (w.x + w.y + w.z);
   vec3 a = triRock(wp * 0.17, w);
   vec3 b = triRock(wp * 0.041 + 3.7, w);
-  vec3 c = a * mix(vec3(1.0), b, 0.5);
+  // издали мелкая кладка (плиты по полтора метра) сливается в «булыжник»: за сотней метров остаётся крупный рисунок
+  a = mix(a, vec3(1.0), 0.86 * smoothstep(30.0, 115.0, length(vViewPosition)));
+  // крупный слой (плиты по пять метров) — вполсилы: в полную он складывал склон из «кубиков»
+  vec3 c = a * mix(vec3(1.0), b, 0.3);
   // вблизи — тот же рисунок мельче: камень в двух шагах не расплывается в пятно
   if (near > 0.01) c *= mix(vec3(1.0), triRock(wp * 0.62 + 1.3, w), 0.42 * near);
   return c;
@@ -218,7 +221,9 @@ float nearK = 1.0 - smoothstep(7.0, 20.0, length(vViewPosition));
   // крутой склон — камень, даже если вершины «травяные»
   float steep = 1.0 - nW.y;
   // порог узкий: на склоне, который весь «около порога», камень проступает пятнами с чётким краем, а не полупрозрачной дымкой
-  float crag = smoothstep(0.33, 0.356, steep + (f.r - 0.5) * 0.2 + (t.a - 0.5) * 0.1) * land;
+  // Шум порога — крупный (пятна по 20 м) и чуть-чуть мелкого: с мелким шумом склон «около порога» покрывался
+  // сотней пятен камня, и издали читался как куча булыжников.
+  float crag = smoothstep(0.33, 0.362, steep + (t.a - 0.5) * 0.17 + (f.r - 0.5) * 0.05) * land;
   // трава ↔ песок и трава ↔ тропа: порог с шумом — край «рваный», как мазок
   float gk = W.x / max(W.x + W.z + W.w, 1e-3);
   float gEdge = smoothstep(0.38, 0.62, gk + (f.a - 0.5) * 0.5);
@@ -428,6 +433,16 @@ const MODEL_WP_V = /* glsl */ `
 // от растяжения не зависит. На зелёном (трава и мох на макушке) его нет; на «низком» качестве — тоже.
 const ROCK_DETAIL_F = /* glsl */ `
 {
+  // Мох и трава на всём, что смотрит вверх: уступы скальной стены зеленеют, валуны — с зелёной макушкой. Без этого
+  // склон из глыб читался как сложенная из камня стена. У самой воды мха нет (галька мокрая и чистая).
+  vec3 nM = normalize(cross(dFdx(vWp), dFdy(vWp)));
+  float mN = texture2D(uDet, vWp.xz * 0.09).r;
+  float moss = smoothstep(0.6, 0.84, nM.y + (mN - 0.5) * 0.55) * smoothstep(0.25, 1.1, vWp.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uMossC * mix(0.78, 1.12, texture2D(uDet, vWp.xz * 0.41).a), moss * 0.88);
+  // в щелях между глыбами темнее: низ каждой глыбы уходит в тень
+  diffuseColor.rgb *= mix(1.0, 0.74, smoothstep(0.1, -0.5, nM.y) * (1.0 - moss));
+}
+{
   float nearR = (1.0 - smoothstep(9.0, 26.0, length(vViewPosition))) * step(0.5, uDetail);
   if (nearR > 0.01) {
     vec3 nR = normalize(cross(dFdx(vWp), dFdy(vWp)));
@@ -500,7 +515,7 @@ export function patchModel(material, { sway: k = 0, sat = 1, rock = false, post 
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (k ? sway(k) : ''))
       .replace('#include <project_vertex>', '#include <project_vertex>\n' + MODEL_WP_V);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', (k ? '' : '#define WET_GLOSS\n') + '#include <common>\n' + MODEL_PARS_F + WET_PARS + (rock ? 'uniform sampler2D uRock;\nuniform float uDetail;\n' : ''))
+      .replace('#include <common>', (k ? '' : '#define WET_GLOSS\n') + '#include <common>\n' + MODEL_PARS_F + WET_PARS + (rock ? 'uniform sampler2D uRock;\nuniform float uDetail;\nuniform vec3 uMossC;\n' : ''))
       .replace('#include <roughnessmap_fragment>', WET_ROUGH)
       .replace(
         '#include <color_fragment>',
@@ -509,7 +524,7 @@ export function patchModel(material, { sway: k = 0, sat = 1, rock = false, post 
       // листва просвечивает: теневая сторона кроны не чёрная, а тёплая от солнца (сильнее всего — когда оно низко)
       .replace('#include <opaque_fragment>', 'vec3 nGeo = normalize(cross(dFdx(vWp), dFdy(vWp)));\n' + (k ? LEAF_F : '') + UNDER_F + '\n#include <opaque_fragment>');
   };
-  material.customProgramCacheKey = () => 'model7' + k + '|' + sat + (rock ? 'R' : '') + (post ? '|' + post.map((v) => v.toFixed(4)).join(',') : '');
+  material.customProgramCacheKey = () => 'model8' + k + '|' + sat + (rock ? 'R' : '') + (post ? '|' + post.map((v) => v.toFixed(4)).join(',') : '');
   return material;
 }
 

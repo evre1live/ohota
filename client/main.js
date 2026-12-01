@@ -100,7 +100,7 @@ class Game {
     this.vm.setVisible(false);
     // вода отражает мир; сама вода, руки с карабином, трава и дождь в отражение не попадают
     const W = this.world;
-    this.gfx.setReflection(W.water.uniforms, [W.water.mesh, W.rings, this.vm.root, W.grass.tufts, W.grass.flowers, W.rain.mesh, W.rays.mesh, W.nightfx.wakeMesh, ...(W.scenery.fauna.under || [])].filter(Boolean), W.water.mesh);
+    this.gfx.setReflection(W.water.uniforms, [W.water.mesh, W.rings, this.vm.root, ...W.grass.meshes, W.rain.mesh, W.rays.mesh, W.nightfx.wakeMesh, ...(W.scenery.fauna.under || [])].filter(Boolean), W.water.mesh);
     this.fauna = W.scenery.fauna;
     // погода: общая для комнаты, считается из её зерна и часов; ?w=rain|fog|cloudy|clear — насильно (для проверок)
     this.forceWx = WEATHER[q.get('w')] ? q.get('w') : null;
@@ -1437,34 +1437,40 @@ class Game {
     const ms = [];
     const manual = this.manual;
     this.manual = true;
-    if (settle) {
-      // Не меньше 0,8 с отрисовки без передышки (по замеру на M4 разгон занимает полсекунды: 17,5 → 15,0 мс), а дальше —
-      // пока цена не перестанет падать, но не дольше 2,5 с: за заставкой ещё догружается и собирается разное.
-      const t0 = performance.now();
-      let best = Infinity;
-      for (;;) {
-        const b = [];
-        for (let i = 0; i < 6; i++) {
-          const t = performance.now();
-          if (this.noRender) window.__render = true;
-          this.frame(t);
-          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-          b.push(performance.now() - t);
-        }
-        const m = b.sort((x, y) => x - y)[3];
-        const el = performance.now() - t0;
-        if (el > 2500 || (el > 800 && m > best * 0.96)) break; // больше не дешевеет
-        best = Math.min(best, m);
-        await yieldNow();
-      }
-    }
-    for (let i = 0; i < n + warm; i++) {
+    // Кадры идут с шагом экрана 60 Гц, как в игре, а не подряд. На Apple M4 замер «подряд» после простоя то и дело
+    // выходил в полтора раза дороже настоящего и держался таким сотни кадров (берег реки: 16 и 23 мс при одном и том же
+    // кадре), а с шагом экрана — ровный. Из-за такого замера подбор однажды увёл M4 на «среднее». Ждём без часов
+    // страницы (в фоновой вкладке setTimeout срабатывает раз в секунду), остаток — на месте.
+    const STEP = 1000 / 60;
+    let next = performance.now();
+    const one = async () => {
+      if (next - performance.now() > 2) await yieldNow();
+      while (performance.now() < next) {}
       const t = performance.now();
       if (this.noRender) window.__render = true;
       this.frame(t);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      if (i >= warm) ms.push(performance.now() - t);
-      if (i % 4 === 3) await yieldNow();
+      const d = performance.now() - t;
+      next = Math.max(next + STEP, t + d); // не успел к обновлению экрана — следующий сразу
+      return d;
+    };
+    if (settle) {
+      // Не меньше 0,8 с отрисовки (по замеру на M4 разгон занимает полсекунды: 17,5 → 15,0 мс), а дальше — пока цена
+      // не перестанет падать, но не дольше 2,5 с: за заставкой ещё догружается и собирается разное.
+      const t0 = performance.now();
+      let best = Infinity;
+      for (;;) {
+        const b = [];
+        for (let i = 0; i < 6; i++) b.push(await one());
+        const m = b.sort((x, y) => x - y)[3];
+        const el = performance.now() - t0;
+        if (el > 2500 || (el > 800 && m > best * 0.96)) break; // больше не дешевеет
+        best = Math.min(best, m);
+      }
+    }
+    for (let i = 0; i < n + warm; i++) {
+      const d = await one();
+      if (i >= warm) ms.push(d);
     }
     this.manual = manual;
     return ms.sort((a, b) => a - b)[Math.min(ms.length - 1, Math.floor(ms.length * 0.75))];
@@ -1517,8 +1523,19 @@ class Game {
   /** Автоподбор на ходу: кадры проседают — уменьшаем разрешение, не помогло — картинка проще; полегчало — возвращаем. */
   tune(ms) {
     const g = this.gfx;
-    if (this.params.get('q') || this.noRender || this.booting || document.hidden || ms > 400) return;
+    if (this.params.get('q') || this.noRender || this.booting || document.hidden) return;
     const A = (this.tuneAcc = this.tuneAcc || { sum: 0, n: 0, v: new Float32Array(160) });
+    // Пауза (вкладка была в фоне, система спала, долгая загрузка): после простоя видеокарта «просыпается» — на Apple M4
+    // первые полсекунды кадры идут по 18–40 мс. Это не повод убавлять отражения или разрешение: полторы секунды не в счёт.
+    if (ms > 250) {
+      A.sum = A.n = 0;
+      this.tuneSkip = 90;
+      return;
+    }
+    if (this.tuneSkip > 0) {
+      this.tuneSkip--;
+      return;
+    }
     if (A.n < A.v.length) A.v[A.n] = ms;
     A.sum += ms;
     A.n++;

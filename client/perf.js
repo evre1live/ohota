@@ -175,20 +175,38 @@ const REFL_NAME = [' без отражений', ' с отражениями в 
  */
 export async function pickQuality({ start, top, refl = 2, cost }) {
   const log = [];
-  const done = new Map(); // что уже мерили в этот раз — второй раз не меряем
-  const at = async (tier, r) => {
+  const done = new Map(); // что уже мерили в этот раз — второй раз не меряем (again — перемерить: замеру мешали)
+  const at = async (tier, r, again = false) => {
     const key = tier + r;
-    if (done.has(key)) return done.get(key);
+    if (done.has(key) && !again) return done.get(key);
     const ms = await cost(tier, r);
-    done.set(key, ms);
-    log.push([tier + (tier === 'high' ? REFL_NAME[r] : ''), +ms.toFixed(1)]);
+    log.push([tier + (tier === 'high' ? REFL_NAME[r] : '') + (done.has(key) ? ' (повтор)' : ''), +ms.toFixed(1)]);
+    done.set(key, Math.min(ms, done.get(key) ?? Infinity));
     return ms;
   };
-  // «высокое»: с каким уровнем отражений тяжёлый кадр укладывается; r0 — с какого начать
+  // «Высокое»: с каким уровнем отражений тяжёлый кадр укладывается; r0 — с какого начать.
+  // Замеру может помешать занятая машина или «спящая» видеокарта — помеха цену только завышает. Отсюда два правила:
+  //  · меньше отражений — не дороже: цену уровня берём не выше уже намеренной на уровне с отражениями подороже;
+  //  · если лёгкий вариант вышел дороже тяжёлого (замеру явно мешали) или дело идёт к ступени ниже — перемеряем всё
+  //    ещё раз и берём лучшее. Иначе один неудачный замер уводил машину на «среднее» (так было на Apple M4:
+  //    17,3 → 26,7 → 24,4 мс вместо обычных 15,9).
   const high = async (r0) => {
-    let r = r0, ms = await at('high', r);
-    while (r > 0 && ms > FIT_MS) ms = await at('high', --r);
-    return [r, ms];
+    const best = [];
+    let odd = false;
+    const run = async (again) => {
+      let cap = Infinity;
+      for (let r = r0; r >= 0; r--) {
+        const v = await at('high', r, again);
+        if (v > cap * 1.05) odd = true;
+        best[r] = Math.min(best[r] ?? Infinity, v, cap);
+        cap = best[r];
+        if (best[r] <= FIT_MS) return r;
+      }
+      return 0;
+    };
+    let r = await run(false);
+    if ((odd && r < r0) || needDrop(best[r], 'high')) r = await run(true);
+    return [r, best[r]];
   };
   let tier = ORDER.includes(start.tier) && ORDER.indexOf(start.tier) <= ORDER.indexOf(top) ? start.tier : top;
   let r = 0, ms;

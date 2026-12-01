@@ -325,7 +325,8 @@ void main() {
   // сетка света — то, что видно на светлом дне сквозь воду: над глубиной её нет
   float net = max(c1 * 0.75, c2 * 0.55) * (1.0 - min(1.0, uWat2.y * 1.2) * ss(2.0, 7.5, depth)) * (1.0 - 0.7 * min(open, 1.0));
   // сетку света на поверхности рисует высокое солнце: к закату (и под луной) она гаснет — блики на воде остаются
-  c += mix(uSunCol, uSunCol * (uShallow * 1.5 + 0.25), uWat2.z) * net * uWat.w * uGlitter * ss(0.06, 0.34, uSunDir.y) * (0.35 + 0.65 * body) / (1.0 + dist * 0.016);
+  // Вдали сетка гаснет быстро: на всей глади озера она читалась как дно бассейна — там воду рисуют отражение и блики.
+  c += mix(uSunCol, uSunCol * (uShallow * 1.5 + 0.25), uWat2.z) * net * uWat.w * uGlitter * ss(0.06, 0.34, uSunDir.y) * (0.35 + 0.65 * body) * 0.62 / (1.0 + dist * 0.06);
 
   vec3 R = reflect(-V, N);
   vec3 sky = mix(uSkyHor, uSkyZen, pow(max(R.y, 0.0), 0.55));

@@ -333,7 +333,8 @@ export class World {
     this.decor = collectDecor(this.terrain, groundAt);
     this.nightfx.build();
     shadeUnderTrees(this.terrain);
-    this.grass = new GrassField(scene, grassTint, isTouch() ? { max: 3000, maxFlowers: 500 } : {});
+    // на телефоне буферы меньше: травы столько же, сколько было до густого луга (≈75 тыс. треугольников), дальний край ближе
+    this.grass = new GrassField(scene, grassTint, isTouch() ? { max: 2000, maxFar: 1800, maxFlowers: 500, maxSpikes: 250 } : {});
     this.seabed = { mesh: null, kelp: null }; // дна с водорослями здесь нет (река мелкая, галька — рисунком)
     this.reef = null;
     // флаги на шестах показывают ветер: у кордона и на вышке

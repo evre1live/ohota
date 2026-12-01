@@ -3,7 +3,8 @@
 // (зоны: лопатка, шея, голова, корпус, ноги) и следы на земле.
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { gltfLoader, addRim } from './hero.js';
+import { gltfLoader } from './hero.js';
+import { dressBeast } from './coat.js';
 import { groundH, riverD, lakeD } from './terrain.js';
 import { ANIMALS, ANIMAL_BY_ID } from '../shared/data.js';
 import { ST, AF } from '../shared/herd.js';
@@ -14,15 +15,6 @@ const CLIP = {
   [ST.graze]: ['eat', 1, 0], [ST.walk]: ['walk', 0, 0], [ST.idle]: ['idle', 1, 0], [ST.alert]: ['look', 0.55, 0.5], [ST.flee]: ['run', 0, 0.1],
   [ST.trot]: ['run', 0, 0], [ST.drink]: ['low', 1, 0], [ST.rest]: ['idle', 0.7, 0], [ST.dead]: ['death', 1, 0], [ST.limp]: ['run', 0, 0],
   [ST.attack]: ['run', 0, 0], [ST.dying]: ['death', 1, 0], [ST.bugle]: ['look', 0.4, 1]
-};
-// окрас: множители цвета материалов модели — у косули шкура рыжее и светлее, Царь-марал — светлый, с золотыми рогами
-const COAT = {
-  maral: { all: [1.0, 0.92, 0.84] },
-  maralka: { all: [1.08, 0.98, 0.86] },
-  roe: { all: [1.3, 1.02, 0.74] },
-  fox: { all: [1.12, 0.96, 0.9] },
-  wolf: { all: [0.92, 0.94, 1.0] },
-  king: { all: [1.62, 1.5, 1.28], horns: [1.9, 1.5, 0.7] }
 };
 const templates = new Map(); // модель → Promise<{ scene, clips, info }>
 let faunaInfo = null;
@@ -35,25 +27,6 @@ export function loadTemplate(model) {
     );
   return templates.get(model);
 }
-const mats = new Map(); // вид + имя материала → материал
-export function coatMaterial(sp, src) {
-  const key = sp + ':' + src.name;
-  let m = mats.get(key);
-  if (!m) {
-    m = src.clone();
-    const coat = COAT[sp] || COAT.maral;
-    const horn = /^Material\.001$|horn/i.test(src.name) && coat.horns; // у оленя рога — отдельный материал
-    const k = horn || coat.all;
-    m.color.setRGB(m.color.r * k[0], m.color.g * k[1], m.color.b * k[2]);
-    m.roughness = 0.88;
-    m.metalness = 0;
-    m.onBeforeCompile = (sh) => addRim(sh);
-    m.customProgramCacheKey = () => 'beast';
-    mats.set(key, m);
-  }
-  return m;
-}
-
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
@@ -96,23 +69,12 @@ class Beast {
     const o = cloneSkinned(tpl.scene);
     const k = this.a.k;
     o.scale.setScalar(k);
-    const skels = [];
-    this.meshes = [];
-    o.traverse((c) => {
-      if (!c.isMesh) return;
-      c.material = coatMaterial(this.sp, c.material);
-      c.castShadow = true;
-      c.receiveShadow = false;
-      c.frustumCulled = false; // границы скелетной сетки считаются по стойке: бегущий зверь из них выходит (отсекает cull)
-      this.meshes.push(c);
-      if (!c.isSkinnedMesh) return;
-      // Зверь собран из 4–7 частей, и копия модели выдаёт каждой свой скелет — одинаковый. Тогда и кости считаются, и
-      // текстура костей уходит в видеокарту на каждую часть отдельно: на стадо — 135 раз за кадр. Оставляем один на зверя.
-      const sk = c.skeleton;
-      const same = skels.find((q) => q.bones.length === sk.bones.length && q.bones.every((b, i) => b === sk.bones[i]) && q.boneInverses.every((m, i) => m.equals(sk.boneInverses[i])));
-      if (same) c.bind(same, c.bindMatrix);
-      else skels.push(sk);
-    });
+    // одна сетка на зверя: сглаженная, с окрасом по вершинам, рога — в ней же (coat.js)
+    const mesh = dressBeast(o, this.sp, tpl);
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false; // границы скелетной сетки считаются по стойке: бегущий зверь из них выходит (отсекает cull)
+    this.meshes = [mesh];
     this.group.add(o);
     this.model = o;
     this.mixer = new THREE.AnimationMixer(o);

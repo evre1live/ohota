@@ -5,7 +5,8 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { heroes, heroOf, heroTemplate, loadHero } from './hero.js';
 import { Character } from './character.js';
 import { buildRifle, buildBino, buildCall, buildPack } from './guns.js';
-import { loadTemplate, coatMaterial } from './animals.js';
+import { loadTemplate } from './animals.js';
+import { dressBeast } from './coat.js';
 import { ITEMS, ANIMAL_BY_ID } from '../shared/data.js';
 
 const SIZE = 384;
@@ -138,7 +139,7 @@ export function animalIcon(sp) {
   loadTemplate(a.model).then((tpl) => {
     setup();
     const o = cloneSkinned(tpl.scene);
-    o.traverse((c) => c.isMesh && ((c.material = coatMaterial(sp, c.material)), (c.frustumCulled = false)));
+    dressBeast(o, sp, tpl).frustumCulled = false;
     const g = new THREE.Group();
     g.add(o);
     g.rotation.set(0.06, -Math.PI / 2 + 0.42, 0); // головой вправо, чуть к зрителю

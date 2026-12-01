@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newTuner, tuneStep, TARGET_MS, BAD_K, UP_WORK_MS, MEH_N, JIT_OK, JIT_BAD, longShare, scaleFor } from '../client/perf.js';
+import { newTuner, tuneStep, TARGET_MS, BAD_K, UP_WORK_MS, MEH_N, JIT_OK, JIT_BAD, longShare, scaleFor, pickQuality } from '../client/perf.js';
 
 test('автоподбор: цель — 60 кадров в секунду', () => {
   assert.ok(TARGET_MS < 17.5 && TARGET_MS * BAD_K < 19.5, 'ход в 50 кадров в секунду уже считается плохим');
@@ -92,4 +92,55 @@ test('автоподбор: выше замеренного при загруз�
     if (out && out.scale) s3 = out.scale;
   }
   assert.equal(s3, 1);
+});
+
+// замер по сценарию: что вернёт cost(tier, refl) при первом, втором… вызове
+const scripted = (table) => {
+  const calls = [];
+  const seen = {};
+  const cost = async (tier, r) => {
+    const key = tier + (tier === 'high' ? r : '');
+    const list = table[key];
+    const i = (seen[key] = (seen[key] ?? -1) + 1);
+    calls.push(key);
+    return list[Math.min(i, list.length - 1)];
+  };
+  return { cost, calls };
+};
+
+test('подбор при загрузке: один неудачный замер не уводит на ступень ниже', async () => {
+  // обычная загрузка на M4: «высокое» с полными отражениями укладывается с первого замера
+  let s = scripted({ high2: [15.9] });
+  let res = await pickQuality({ start: { tier: 'high' }, top: 'high', refl: 2, cost: s.cost });
+  assert.deepEqual([res.tier, res.refl, res.ms], ['high', 2, 15.9]);
+  assert.deepEqual(s.calls, ['high2']);
+  // та самая загрузка с помехой: 17,3 → 26,7 → 24,4 (лёгкое дороже тяжёлого); на повторе помеха ушла
+  s = scripted({ high2: [17.3, 15.9], high1: [26.7], high0: [24.4], medium: [10] });
+  res = await pickQuality({ start: { tier: 'high' }, top: 'high', refl: 2, cost: s.cost });
+  assert.deepEqual([res.tier, res.refl, res.ms], ['high', 2, 15.9], JSON.stringify(res.log));
+  assert.ok(!s.calls.includes('medium'), 'до «среднего» дело не дошло');
+  assert.ok(res.log.some((l) => /повтор/.test(l[0])), 'повтор виден в журнале подбора');
+  // помеха не ушла и на повторе, но лёгкий вариант не может быть дороже тяжёлого: остаёмся на «высоком» без отражений
+  s = scripted({ high2: [17.3, 17.4], high1: [26.7, 25], high0: [24.4, 23], medium: [10] });
+  res = await pickQuality({ start: { tier: 'high' }, top: 'high', refl: 2, cost: s.cost });
+  assert.deepEqual([res.tier, res.refl, res.ms], ['high', 0, 17.3], JSON.stringify(res.log));
+  // отражения в четверть укладываются честно, без помех — повтор не нужен
+  s = scripted({ high2: [17.5], high1: [15.5] });
+  res = await pickQuality({ start: { tier: 'high' }, top: 'high', refl: 2, cost: s.cost });
+  assert.deepEqual([res.tier, res.refl, s.calls.length], ['high', 1, 2]);
+});
+
+test('подбор при загрузке: слабая машина уходит на ступень ниже, но только после второго мнения', async () => {
+  const s = scripted({ high2: [31, 30], high1: [29, 29], high0: [27, 28], medium: [14], low: [9] });
+  const res = await pickQuality({ start: { tier: 'high' }, top: 'high', refl: 2, cost: s.cost });
+  assert.equal(res.tier, 'medium');
+  assert.equal(s.calls.filter((k) => k.startsWith('high')).length, 6, 'лестница «высокого» пройдена дважды: ' + s.calls.join(' '));
+  // в прошлый раз подобрано «среднее», запаса нет — «высокое» даже не пробуем
+  const s2 = scripted({ medium: [14] });
+  const res2 = await pickQuality({ start: { tier: 'medium' }, top: 'high', refl: 2, cost: s2.cost });
+  assert.deepEqual([res2.tier, s2.calls.join(' ')], ['medium', 'medium']);
+  // запас большой — пробуем «высокое» и берём его
+  const s3 = scripted({ medium: [6], high2: [14] });
+  const res3 = await pickQuality({ start: { tier: 'medium' }, top: 'high', refl: 2, cost: s3.cost });
+  assert.deepEqual([res3.tier, res3.refl], ['high', 2]);
 });
