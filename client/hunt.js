@@ -178,6 +178,9 @@ export class Hunt {
       } else if (e.sp === 'hare') {
         if (d < 40) g.audio.rustle();
       } else if (d < 130) g.audio.hooves(clamp(1 - d / 130, 0.1, 1), pan(e.x, e.z), e.n || 1);
+      // медведь, уходя, рыкнет; кабаны тревожно ухают
+      if (e.sp === 'bear' && d < 220) g.audio.bear(clamp(1 - d / 220, 0.05, 1), pan(e.x, e.z), d / 340);
+      if (e.sp === 'boar' && d < 160) g.audio.grunt(clamp(1 - d / 160, 0.05, 1), pan(e.x, e.z), 2, true, d / 340);
       // олени, срываясь, лают — эту тревогу слышно дальше топота
       if (d < 260 && (e.sp === 'maral' || e.sp === 'maralka' || e.sp === 'roe' || e.sp === 'king') && Math.random() < 0.7) g.audio.bark(clamp(1 - d / 260, 0.05, 1), pan(e.x, e.z), e.sp === 'roe', d);
       if (d < 90 && this.T - (this.fleeSaid || -99) > 12 && this.T - this.lastShotAt > 4) {
@@ -200,16 +203,37 @@ export class Hunt {
         this.ping({ x: e.x, z: e.z, text: 'Трофей', kind: 'trophy', sec: 240, beast: e.id, local: true });
       }
     } else if (e.t === 'bite') {
-      if (e.p === g.me.id) this.hurt(e.dmg);
+      if (e.p === g.me.id) this.hurt(e.dmg, e.sp);
     }
   }
-  hurt(dmg) {
+  /**
+   * Голоса зверей поблизости, которых нет в событиях стада: кабаны, роя землю, похрюкивают (слышно метров за семьдесят —
+   * так их и находят в сумерках), медведь на кормёжке изредка ворчит. Раз в полсекунды — один случай на всю округу.
+   */
+  voices(dt) {
+    this.voiceT = (this.voiceT || 0) - dt;
+    if (this.voiceT > 0) return;
+    this.voiceT = 0.5;
+    const pl = this.g.player;
+    for (const b of this.animals.map.values()) {
+      if (b.sp !== 'boar' && b.sp !== 'bear') continue;
+      if (b.st !== ST.graze && b.st !== ST.walk && b.st !== ST.idle) continue;
+      const d = Math.hypot(b.x - pl.x, b.z - pl.z);
+      const R = b.sp === 'boar' ? 70 : 90;
+      if (d > R || Math.random() > (b.sp === 'boar' ? 0.06 : 0.012)) continue;
+      const pan = clamp(((b.x - pl.x) * Math.cos(pl.yaw) - (b.z - pl.z) * Math.sin(pl.yaw)) / (d || 1), -1, 1);
+      if (b.sp === 'boar') this.g.audio.grunt(clamp(1 - d / R, 0.05, 1) * 0.7, pan, 2 + Math.floor(Math.random() * 3));
+      else this.g.audio.bear(clamp(1 - d / R, 0.05, 1) * 0.6, pan);
+      break;
+    }
+  }
+  hurt(dmg, sp) {
     const g = this.g;
     this.hp = Math.max(0, this.hp - dmg);
     this.hurtAt = this.T;
     g.player.shake = 1.4;
     g.ui.hurt(1);
-    g.audio.bite();
+    g.audio.bite(sp);
     g.ui.health(this.hp);
     if (this.hp <= 0 && !this.down) {
       // волки одолели: приходим в себя на кордоне, трофеи из рюкзака растащены
@@ -743,6 +767,7 @@ export class Hunt {
       }
     }
     this.animals.update(dt, T, g.camera, 1 - g.world.night * 0.75);
+    this.voices(dt);
     this.stepBullets(dt);
     // вспышка и следы пуль гаснут
     if (this.flashT > 0) {

@@ -384,7 +384,9 @@ export const HAUNTS = {
   trailW: [-104, 104, 16], cordonN: [-150, 84, 18], bridgeE: [18, 86, 16], log: [108, 96, 24], logS: [78, 132, 18],
   spurS: [128, -14, 18], fallsS: [50, -198, 14], deepN: [-110, -196, 22],
   // глухариный ток — поляна в Северном бору; заячьи лёжки — опушки у пади и за бродом
-  lek: [-52, -150, 5], forms: [-150, -70, 26], formsE: [96, -24, 22]
+  lek: [-52, -150, 5], forms: [-150, -70, 26], formsE: [96, -24, 22],
+  // ягодник в Северо-восточном бору (медведь), его лёжка в глуши; кабаньи пороища на лугу у Северного бора
+  berry: [95, -172, 12], den: [100, -200, 10], rootN: [-86, -128, 18]
 };
 /**
  * Стада и одиночки. list — кто в группе; day — распорядок: [с какого часа, место, занятие]
@@ -414,6 +416,11 @@ export const HERDS = [
     day: [[4.3, 'lek', 'lek'], [7.8, 'woodN', 'graze'], [11, 'woodN', 'rest'], [16, 'deepN', 'graze'], [20.5, 'woodN', 'rest']] },
   { id: 'hareA', list: ['hare'], r: 9, day: [[0, 'forms', 'rest'], [5, 'meadowW', 'graze'], [8, 'forms', 'rest'], [18, 'meadowW', 'graze'], [22, 'forms', 'rest']] },
   { id: 'hareB', list: ['hare'], r: 9, day: [[0, 'formsE', 'rest'], [5.4, 'gladeE', 'graze'], [8.4, 'formsE', 'rest'], [17.6, 'gladeE', 'graze'], [22, 'formsE', 'rest']] },
+  // медведь кормится на ягоднике на заре и под вечер, днём и ночью лежит; кабаны роют луг ночью и на заре
+  { id: 'bear', list: ['bear'], r: 8,
+    day: [[4.6, 'berry', 'graze'], [9.4, 'riverN', 'drink'], [10.4, 'den', 'rest'], [17.2, 'berry', 'graze'], [21.4, 'den', 'rest']] },
+  { id: 'sounder', list: ['boar', 'boar', 'boar'], r: 9,
+    day: [[0, 'rootN', 'graze'], [5.6, 'woodNW', 'rest'], [18.4, 'fordW', 'drink'], [19.4, 'rootN', 'graze']] },
   { id: 'king', list: ['king'], r: 5, only: [[4.8, 8.6], [18.4, 21.2]],
     day: [[4.8, 'lakeN', 'drink'], [6.2, 'lakeE', 'graze'], [8.6, 'deepN', 'rest'], [18.4, 'meadowN', 'graze'], [21.2, 'deepN', 'rest']] }
 ];

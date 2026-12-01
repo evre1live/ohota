@@ -7,10 +7,10 @@ import {
 } from '../shared/logic.js';
 
 test('звери и снаряжение: данные согласованы', () => {
-  assert.equal(ANIMALS.length, 8);
+  assert.equal(ANIMALS.length, 10);
   for (const a of ANIMALS) {
     assert.ok(a.w[1] > a.w[0] && a.run > a.trot && a.trot > a.walk, a.id);
-    assert.ok(['stag', 'deer', 'wolf', 'fox', 'hare', 'grouse'].includes(a.model), a.id);
+    assert.ok(['stag', 'deer', 'wolf', 'fox', 'hare', 'grouse', 'bear', 'boar'].includes(a.model), a.id);
     assert.ok(a.sight > 0 && a.hear > 0 && a.nose > 0 && a.calm > 0);
   }
   // карабины дорожают вместе с убойностью и оптикой; первый — даром

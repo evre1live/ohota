@@ -1,0 +1,128 @@
+{
+  "models": {
+    "beast-boar": {
+      "concepts": [
+        {
+          "task": "f2f18885-1b79-4bef-a773-bfd1d71a8d93",
+          "file": "art/tripo/raw/beast-boar-concept1.jpg"
+        },
+        {
+          "task": "d5d94b9e-fa76-4d2e-968f-40b8800fa438",
+          "file": "art/tripo/raw/beast-boar-concept2.jpg"
+        }
+      ],
+      "concept": "d5d94b9e-fa76-4d2e-968f-40b8800fa438",
+      "pick": 0,
+      "model": "ccac3e75-0bbd-4bbe-88b1-a94ad7eda3f7",
+      "rig": "37a5d239-00fe-45f9-9079-d0861ced550f",
+      "anims": {
+        "walk": "48b0c9c3-9981-4974-b1d9-651fa8f516ea"
+      }
+    },
+    "beast-bear": {
+      "concepts": [
+        {
+          "task": "a452780b-d1ce-4b0d-8118-877cbac0a8ef",
+          "file": "art/tripo/raw/beast-bear-concept1.jpg"
+        },
+        {
+          "task": "f899efa8-db31-45df-9e65-12e392147106",
+          "file": "art/tripo/raw/beast-bear-concept2.jpg"
+        }
+      ],
+      "concept": "f899efa8-db31-45df-9e65-12e392147106",
+      "pick": 1,
+      "model": "e376d686-e577-4771-8a76-7e502f3f9bf2",
+      "rig": "7c6fc20e-cea4-4894-8a40-c5aaaf489635",
+      "anims": {
+        "walk": "50b66cab-f49e-4d92-8d1d-34da18e62cfc"
+      }
+    }
+  },
+  "ledger": [
+    {
+      "at": "2026-12-01T08:03:09.427Z",
+      "label": "beast-boar образец",
+      "type": "text_to_image",
+      "task": "f2f18885-1b79-4bef-a773-bfd1d71a8d93",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T08:03:13.972Z",
+      "label": "beast-bear образец",
+      "type": "text_to_image",
+      "task": "a452780b-d1ce-4b0d-8118-877cbac0a8ef",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T08:03:44.258Z",
+      "label": "beast-bear образец",
+      "type": "text_to_image",
+      "task": "f899efa8-db31-45df-9e65-12e392147106",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T08:03:44.270Z",
+      "label": "beast-boar образец",
+      "type": "text_to_image",
+      "task": "d5d94b9e-fa76-4d2e-968f-40b8800fa438",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T08:05:30.072Z",
+      "label": "beast-boar модель",
+      "type": "image_to_model",
+      "task": "ccac3e75-0bbd-4bbe-88b1-a94ad7eda3f7",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T08:05:41.847Z",
+      "label": "beast-bear модель",
+      "type": "image_to_model",
+      "task": "e376d686-e577-4771-8a76-7e502f3f9bf2",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T08:06:00.206Z",
+      "label": "beast-boar проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "108d8679-94da-4249-9224-c3dc98dbfe1b",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T08:06:00.228Z",
+      "label": "beast-bear проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "744c8cb7-543c-4ce7-b49d-ecfa07b0a74d",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T08:06:13.840Z",
+      "label": "beast-bear скелет",
+      "type": "animate_rig",
+      "task": "7c6fc20e-cea4-4894-8a40-c5aaaf489635",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T08:06:30.466Z",
+      "label": "beast-boar скелет",
+      "type": "animate_rig",
+      "task": "37a5d239-00fe-45f9-9079-d0861ced550f",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T08:06:43.250Z",
+      "label": "beast-bear walk",
+      "type": "animate_retarget",
+      "task": "50b66cab-f49e-4d92-8d1d-34da18e62cfc",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T08:06:47.664Z",
+      "label": "beast-boar walk",
+      "type": "animate_retarget",
+      "task": "48b0c9c3-9981-4974-b1d9-651fa8f516ea",
+      "credits": 10
+    }
+  ]
+}

@@ -288,3 +288,30 @@ test('волки: в пути идут цепочкой, след в след; �
   const first = ev.find((e) => !e.ch), next = ev.find((e) => e.ch);
   assert.ok(first && next && next.id !== first.id, 'вой подхватили');
 });
+
+test('медведь и кабан: раненый бросается и бьёт; здоровый кабан уходит, медведь, застигнутый врасплох, — как повезёт', () => {
+  const charge = (seed, sp, hour, wounded) => {
+    const h = new Herd(seed, hour);
+    const B = h.list.find((m) => m.sp === sp);
+    run(h, 3, hour);
+    if (wounded) B.hp = 0.7;
+    const p = [{ id: 9, x: B.x + 10, z: B.z, noise: 1, vis: 1, scent: 0 }];
+    const ev = [];
+    let attacked = false;
+    for (let t = 3; t < 12; t += 0.1) {
+      h.step(0.1, t, hour, p, WX, { x: 1, z: 0, k: 0.2 });
+      if (B.st === ST.attack) attacked = true;
+      ev.push(...h.events.splice(0));
+    }
+    return { attacked, bite: ev.find((e) => e.t === 'bite'), fled: B.g.mode === 'flee' || ev.some((e) => e.t === 'flee') };
+  };
+  const bear = charge('bear', 'bear', 12, true);
+  assert.ok(bear.attacked && bear.bite && bear.bite.dmg === 55 && bear.bite.sp === 'bear', 'раненый медведь бросается');
+  const boar = charge('boar', 'boar', 2, true);
+  assert.ok(boar.attacked && boar.bite && boar.bite.dmg === 34, 'раненый кабан бросается');
+  const calm = charge('boar', 'boar', 2, false);
+  assert.ok(!calm.attacked && calm.fled, 'здоровый кабан уходит');
+  // здоровый медведь, застигнутый в десяти метрах: в одних комнатах бросается, в других уходит
+  const seeds = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8'].map((s) => charge(s, 'bear', 12, false));
+  assert.ok(seeds.some((r) => r.attacked) && seeds.some((r) => !r.attacked && r.fled), 'медведь — то бросается, то уходит');
+});

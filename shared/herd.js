@@ -607,10 +607,12 @@ export class Herd {
       // тревога передаётся стаду: насторожился один — поднимают головы все
       if (an.alarm > 0.45) for (const m of G.mem) if (m !== an && m.alarm < Math.min(0.7, an.alarm - 0.25) && !m.gone && m.st !== ST.dead) (m.alarm += 0.1), (m.threat = m.threat || an.threat);
       if (an.alarm >= 1 && G.mode !== 'flee' && an.threat) {
-        // волк, которого прижали вплотную, бросается
-        if (a.predator && an.threat.p && Math.hypot(an.threat.x - an.x, an.threat.z - an.z) < 11 && (an.hp < 1 || dark < 1) && !an.limp) {
+        // волк в сумерках, раненый кабан, медведь — раненый или застигнутый врасплох (через раз) — бросаются
+        const near = an.threat.p && a.fierce && Math.hypot(an.threat.x - an.x, an.threat.z - an.z) < a.fierce;
+        const mad = an.hp < 1 || (!a.wounded && (a.predator ? dark < 1 : this.r() < 0.5));
+        if (near && mad && !an.limp && G.mode !== 'flee') {
           an.st = ST.attack;
-          an.t = 3.5;
+          an.t = a.predator ? 3.5 : 5;
         } else this.scare(an, an.threat.x, an.threat.z, 1);
       }
     }
@@ -646,8 +648,8 @@ export class Herd {
         tx = p.x;
         tz = p.z;
         speed = a.run * 0.8;
-        if (Math.hypot(p.x - an.x, p.z - an.z) < 1.7) {
-          this.events.push({ t: 'bite', id: an.id, p: p.id, dmg: 28 });
+        if (Math.hypot(p.x - an.x, p.z - an.z) < 1.2 + a.L * 0.3) {
+          this.events.push({ t: 'bite', id: an.id, sp: an.sp, p: p.id, dmg: a.maul || 28 });
           an.st = ST.idle;
           this.scare(an, p.x, p.z, 1.3);
         }

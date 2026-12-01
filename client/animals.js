@@ -343,8 +343,8 @@ function printsTexture() {
     g.fill();
   });
 }
-const PRINT_UV = { hoof: 0, hoofS: 1, hoofL: 2, paw: 3, blood: 4, mud: 5, hare: 3, bird: 3 };
-const PRINT_SIZE = { hoof: 0.2, hoofS: 0.11, hoofL: 0.27, paw: 0.14, blood: 0.18, hare: 0.1, bird: 0.07 };
+const PRINT_UV = { hoof: 0, hoofS: 1, hoofL: 2, paw: 3, blood: 4, mud: 5, hare: 3, bird: 3, bear: 3, boar: 0 };
+const PRINT_SIZE = { hoof: 0.2, hoofS: 0.11, hoofL: 0.27, paw: 0.14, blood: 0.18, hare: 0.1, bird: 0.07, bear: 0.25, boar: 0.15 };
 const TRACK_VERT = /* glsl */ `
 attribute vec4 aInfo; // вид отпечатка, свежесть 0…1, подсветка, кровь
 varying vec2 vUv; varying vec3 vInfo;
@@ -528,7 +528,7 @@ export class Animals {
         const blood = t.b && i === 1;
         e.set(0, t.yaw + Math.PI + (i % 2 ? 0.12 : -0.12), 0);
         const sz = blood ? PRINT_SIZE.blood * (0.7 + ((t.i * 7 + i) % 5) * 0.15) : size;
-        M.compose(_v.set(x, y + 0.03, z), q.setFromEuler(e), s.set(sz * (blood ? 1 : kind === 'paw' ? 1 : 1.25), 1, sz * (blood ? 1 : 1.5)));
+        M.compose(_v.set(x, y + 0.03, z), q.setFromEuler(e), s.set(sz * (blood ? 1 : kind === 'paw' || kind === 'bear' ? 1 : 1.25), 1, sz * (blood ? 1 : 1.5)));
         m.setMatrixAt(n, M);
         info.setXYZW(n, blood ? PRINT_UV.blood : PRINT_UV[kind], blood ? 1 : fresh, lit, blood ? 1 : 0);
         n++;

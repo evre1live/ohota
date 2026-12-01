@@ -290,6 +290,24 @@ A.clash = function (vol, pan = 0, delay = 0) {
   this.nz(out, { dur: 0.05, type: 'bandpass', f0: rnd(1900, 2400), f1: 1100, q: 3, vol: 0.55, attack: 0.001, delay: t2 });
   this.nz(out, { dur: rnd(0.25, 0.45), type: 'bandpass', f0: 2800, f1: 1500, q: 1.2, vol: 0.1, attack: 0.03, delay: t2 + 0.04 });
 };
+/** Медведь: низкий рык (запись волчьего рыка, замедленная) — встревожен или уходит. */
+A.bear = function (vol, pan = 0, delay = 0) {
+  if (!this.ctx || vol < 0.03) return;
+  if (this.one('growl', { vol: Math.min(1, vol * 1.1), rate: rnd(0.5, 0.58), pan, delay, lp: 500 + 2500 * vol })) return;
+  this.voice(this.via(vol, pan, 600 + 1500 * vol), { type: 'sawtooth', band: 380, q: 0.9, vib: 24, vibHz: 20, delay, pitch: [[0, 95], [0.5, 80], [1.1, 60]], amp: [[0.05, 0.35], [0.8, 0.3], [1.1, 0.0001]] });
+};
+/** Кабаны: хрюканье — короткие хриплые толчки (n штук); alarm — тревожное «уф!», громче и резче. */
+A.grunt = function (vol, pan = 0, n = 3, alarm = false, delay = 0) {
+  if (!this.ctx || vol < 0.03) return;
+  const out = this.via(vol, pan, 500 + 2200 * vol);
+  let t = delay;
+  for (let i = 0; i < n; i++) {
+    const p = alarm ? rnd(150, 190) : rnd(95, 125);
+    this.voice(out, { type: 'sawtooth', band: alarm ? 700 : 420, q: 1.1, vib: 40, vibHz: 34, delay: t, pitch: [[0, p], [0.12, p * 0.8]], amp: [[0.015, alarm ? 0.5 : 0.3], [0.1, 0.2], [alarm ? 0.22 : 0.16, 0.0001]] });
+    this.nz(out, { dur: alarm ? 0.2 : 0.12, type: 'bandpass', f0: alarm ? 900 : 600, f1: 300, q: 1.2, vol: alarm ? 0.3 : 0.18, attack: 0.008, delay: t });
+    t += alarm ? rnd(0.25, 0.35) : rnd(0.28, 0.55);
+  }
+};
 /** Глухарь сорвался: тяжёлый треск крыльев и шум перьев. */
 A.flush = function (vol, pan = 0, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
@@ -345,10 +363,13 @@ A.ping = function (mine) {
   if (!mine) this.tone(1318, 0.22, 'sine', 0.07, null, 0.2);
 };
 /** Волк укусил. */
-A.bite = function () {
+A.bite = function (sp = 'wolf') {
   if (!this.ctx) return;
   this.duck(0.4, 0.8);
-  if (this.one('growl', { vol: 0.9 })) return void this.one('hit_flesh', { vol: 0.7, rate: 1.2 });
+  // медведь — тот же рык, но ниже и тяжелее; кабан — короткий злой визг-хрип и удар клыками
+  const big = sp === 'bear', pig = sp === 'boar';
+  if (this.one('growl', { vol: big ? 1 : 0.9, rate: big ? rnd(0.56, 0.64) : pig ? rnd(1.3, 1.45) : 1, lp: pig ? 2600 : 0 }))
+    return void this.one('hit_flesh', { vol: big ? 0.95 : 0.7, rate: big ? 0.8 : 1.2 });
   this.voice(null, { type: 'sawtooth', band: 500, q: 0.9, vib: 30, vibHz: 28, pitch: [[0, 160], [0.25, 110], [0.5, 90]], amp: [[0.02, 0.4], [0.3, 0.3], [0.5, 0.0001]] });
   this.nz(null, { dur: 0.16, type: 'lowpass', f0: 900, f1: 200, q: 1, vol: 0.6, attack: 0.002 });
   this.tone(70, 0.3, 'sine', 0.5, 40);
