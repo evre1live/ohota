@@ -29,7 +29,7 @@ import { landOf } from '../shared/lands.js';
 import { ITEMS, ANIMALS, ANIMAL_BY_ID, clockHours, fmtCoins } from '../shared/data.js';
 import { levelInfo, marketState, weatherAt, WEATHER, newProfile, exportSave, importSave, buy as buyItem, equip as equipItem, sell as sellBag, chainEvent, chainStep, setChainLoc, questEvent, syncQuests, questDay, questText, ammoRelief, hashStr, ROLES } from '../shared/logic.js';
 import { $, esc, clamp, damp, isTouch } from './util.js';
-import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, TARGET_MS, UP_WORK_MS, yieldNow } from './perf.js';
+import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, TARGET_MS, UP_WORK_MS, FIT_MS, yieldNow } from './perf.js';
 import { surfaceU } from './surface.js';
 import { initCache, wakeServer } from './offline.js';
 import { itemIcon, animalIcon, modelShot } from './icons.js';
@@ -40,7 +40,7 @@ setChainLoc(LOC_ID); // первая охота: свои цели у каждо
 
 const MENU_HOUR = 18.2; // который час на главном экране: золотой час над долиной
 const TITLE_A = 3.4; // с какой стороны смотрим на кордон на главном экране (угол дуги, рад)
-const CALIB_V = 3; // версия правил подбора качества: сменились пороги — запомненный итог не годится
+const CALIB_V = 4; // версия правил подбора качества: сменились пороги — запомненный итог не годится (4 — долгий разгон видеокарты)
 const v3 = new THREE.Vector3();
 const v4 = new THREE.Vector3();
 const VENDOR = LOC.vendor || ['Тихо в долине. Самое время.'];
@@ -1549,6 +1549,11 @@ class Game {
     if (settle) {
       // Не меньше 0,8 с отрисовки (по замеру на M4 разгон занимает полсекунды: 17,5 → 15,0 мс), а дальше — пока цена
       // не перестанет падать, но не дольше 2,5 с: за заставкой ещё догружается и собирается разное.
+      // settle === 'long' — первый замер после загрузки. Видеокарта Apple M4, «уснувшая» за время загрузки, держит
+      // кадр втрое дороже настоящего секунд пять и только потом разом дешевеет (01.12.2026, главный экран на «высоком»:
+      // 27,6 → 27,2 → 23,8 → 23,7 → 12,9 → 12,2 мс, по 80 кадров). Короткий разгон этого не застал — подбор ушёл
+      // на «среднее» и закрепил его. Поэтому, пока кадр дороже нормы (FIT_MS), гоняем дальше — до 8 с; уложился — сразу дальше.
+      const cap = settle === 'long' ? 8000 : 2500;
       const t0 = performance.now();
       let best = Infinity;
       for (;;) {
@@ -1556,7 +1561,9 @@ class Game {
         for (let i = 0; i < 6; i++) b.push(await one());
         const m = b.sort((x, y) => x - y)[3];
         const el = performance.now() - t0;
-        if (el > 2500 || (el > 800 && m > best * 0.96)) break; // больше не дешевеет
+        if (el > cap) break;
+        // больше не дешевеет; при долгом разгоне — только если кадр уже укладывается в норму
+        if (el > 800 && m > best * 0.96 && (settle !== 'long' || Math.min(best, m) < FIT_MS)) break;
         best = Math.min(best, m);
       }
     }
@@ -1589,11 +1596,14 @@ class Game {
     // Меряем на самом тяжёлом из обычных видов: берег Рябинки, вдоль реки — вода, лес по обоим берегам. Здесь работают
     // и отражение, и копия кадра для воды (с прежней точки, от опушки, до реки было 66 м: отражение не снималось вовсе,
     // и его цену замер не видел).
-    this.camOverride = { p: [-18, groundH(-18, 26) + 2.2, 26], t: [22, 1.2, -38], fov: 66 };
+    // В тайге — у Тёплого ключа: открытая вода с отражением, пар и ельник вокруг
+    const [cx, cz, tx, tz] = LOC_ID === 'taiga' ? [-30, -96, -60, -125] : [-18, 26, 22, -38];
+    this.camOverride = { p: [cx, groundH(cx, cz) + 2.2, cz], t: [tx, 1.2, tz], fov: 66 };
     let res;
     try {
       const start = saved ? { tier: saved.tier, refl: saved.refl === false ? 0 : saved.refl === true ? 2 : saved.refl } : { tier: top };
-      res = await pickQuality({ start, top, refl, cost: async (tier, r) => (await set(tier, r), this.frameCost(12, 4, true)) });
+      let first = true;
+      res = await pickQuality({ start, top, refl, cost: async (tier, r) => (await set(tier, r), this.frameCost(12, 4, first ? ((first = false), 'long') : true)) });
       await set(res.tier, res.refl);
     } finally {
       this.camOverride = null;
