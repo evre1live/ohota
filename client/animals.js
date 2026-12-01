@@ -10,7 +10,7 @@ import { ANIMALS, ANIMAL_BY_ID } from '../shared/data.js';
 import { ST, AF } from '../shared/herd.js';
 import { landOf } from '../shared/lands.js';
 import { LOC_ID, LOC } from './loc/id.js';
-import { clamp, damp, angDiff, canvasTex, TAU } from './util.js';
+import { clamp, damp, angDiff, canvasTex, TAU, isTouch } from './util.js';
 
 // какое движение у какого занятия: [клип, скорость клипа (0 — по скорости хода), насколько поднята голова]
 const CLIP = {
@@ -25,6 +25,8 @@ const SP_CLIP = {
   hare: { [ST.rest]: ['low', 1, 0], [ST.alert]: ['look', 1, 0], [ST.drink]: ['eat', 1, 0] }
 };
 const clipOf = (sp, st) => (SP_CLIP[sp] && SP_CLIP[sp][st]) || CLIP[st] || CLIP[ST.idle];
+// рёв (вой у волка): у моделей Tripo своё движение — голова вскинута; у моделей набора — «осмотр» с поднятой шеей
+const BUGLE = ['bugle', 1, 0];
 const templates = new Map(); // модель → Promise<{ scene, clips, info }>
 let faunaInfo = null;
 export function loadTemplate(model) {
@@ -32,7 +34,7 @@ export function loadTemplate(model) {
     templates.set(
       model,
       (faunaInfo ||= fetch('models/fauna/fauna.json').then((r) => r.json()))
-        .then((info) => gltfLoader().then((loader) => new Promise((ok, fail) => loader.load(info[model].file, (g) => ok(winterCoat(model, { scene: g.scene, clips: g.animations, info: info[model] })), undefined, fail))))
+        .then((info) => gltfLoader().then((loader) => new Promise((ok, fail) => loader.load((isTouch() && info[model].lite) || info[model].file, (g) => ok(winterCoat(model, { scene: g.scene, clips: g.animations, info: info[model] })), undefined, fail))))
     );
   return templates.get(model);
 }
@@ -95,6 +97,7 @@ class Beast {
     });
   }
   build(tpl) {
+    this.zinfo = (tpl.info && tpl.info.zones) || null; // зоны попадания, снятые с модели (tools/beasts-tripo.mjs)
     const o = cloneSkinned(tpl.scene);
     const k = this.a.k;
     o.scale.setScalar(k);
@@ -133,7 +136,7 @@ class Beast {
    * встроенный crossFadeTo всякий раз начинает с нуля. Шаг ↔ бег начинаются с той же доли шага, чтобы ноги не «перескакивали».
    */
   play(st, now = false) {
-    const [name] = clipOf(this.sp, st);
+    const [name] = st === ST.bugle && this.actions.bugle ? BUGLE : clipOf(this.sp, st);
     const next = this.actions[name] || this.actions.idle;
     if (!next || next === this.cur) return;
     const prev = this.cur;
@@ -205,7 +208,7 @@ class Beast {
     const g = this.group;
     g.position.set(this.x, this.y, this.z);
     g.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-    const [name, rate, lift] = clipOf(this.sp, this.st);
+    const [name, rate, lift] = this.st === ST.bugle && this.actions && this.actions.bugle ? BUGLE : clipOf(this.sp, this.st);
     // темп шага — за скоростью, но не скачком: зверь разгоняется и сбавляет за доли секунды
     this.vs = damp(this.vs ?? this.v, this.v, 3.5, dt);
     if (this.cur) {
@@ -278,6 +281,21 @@ function zonesOf(b) {
   const H = b.a.H, L = b.a.L;
   const low = b.st === ST.graze || b.st === ST.drink || b.st === ST.spar;
   const run = b.st === ST.flee || b.st === ST.limp || b.st === ST.trot;
+  const Z = b.zinfo;
+  if (Z) {
+    // по самой модели (метры при k = 1): голова — где череп в стойке, в кормёжке и на бегу
+    const k = b.a.k;
+    const hd = low ? Z.head.low : run ? Z.head.run : Z.head.idle;
+    const head = [0, hd[0] * k, hd[1] * k];
+    const [fz, hz, lr, lh] = Z.legs;
+    return {
+      head: { a: head, r: Z.head.r * k },
+      neck: { a: [0, Z.neck[0] * k, Z.neck[1] * k], b: head, r: Z.neck[2] * k },
+      heart: { a: [0, Z.heart[0] * k, Z.heart[1] * k], r: Z.heart[2] * k },
+      body: { a: [0, Z.body[0][0] * k, Z.body[0][1] * k], b: [0, Z.body[1][0] * k, Z.body[1][1] * k], r: Z.body[2] * k },
+      legs: [fz, hz].map((z) => ({ a: [0, 0.02, z * k], b: [0, lh * k, z * k], r: lr * k }))
+    };
+  }
   const head = low ? [0, 0.22 * H, 0.66 * L] : run ? [0, 1.12 * H, 0.66 * L] : [0, 1.3 * H, 0.56 * L];
   return {
     head: { a: head, r: 0.11 * H + 0.03 },

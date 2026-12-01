@@ -11,7 +11,7 @@
     "dev": "node tools/build.js --watch",
     "test": "node --test --test-force-exit test/logic.test.js test/herd.test.js test/world.test.js test/taiga.test.js test/net.test.js test/cloud.test.js test/perf.test.js test/glyphs.test.js",
     "kit": "node tools/kit.js",
-    "animals": "node tools/animals.js"
+    "beasts": "node tools/beasts-tripo.mjs"
   },
   "engines": {
     "node": ">=20"

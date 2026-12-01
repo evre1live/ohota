@@ -65,6 +65,117 @@
       "anims": {
         "walk": "02a4da7d-af01-4985-aa14-a1453ad8c30d"
       }
+    },
+    "beast-maral": {
+      "concepts": [
+        {
+          "task": "f25e3a8e-61f2-4744-99c8-19208c1857b0",
+          "file": "art/tripo/raw/beast-maral-concept1.jpg"
+        },
+        {
+          "task": "fc52fd49-e3fc-4483-9887-2bf67c5e3efc",
+          "file": "art/tripo/raw/beast-maral-concept2.jpg"
+        }
+      ],
+      "concept": "fc52fd49-e3fc-4483-9887-2bf67c5e3efc",
+      "model": "215adaee-1695-4ff5-9d7a-268246f9c6e9",
+      "rig": "0c189f8d-57fe-4868-a862-adbf99e8969a",
+      "anims": {
+        "walk": "b1436664-ecfb-4e05-a192-51bd8e3163fa"
+      }
+    },
+    "beast-grouse": {
+      "concepts": [
+        {
+          "task": "a2c9babf-f7e3-418a-a207-8d10e998ab54",
+          "file": "art/tripo/raw/beast-grouse-concept1.jpg"
+        }
+      ],
+      "concept": "a2c9babf-f7e3-418a-a207-8d10e998ab54",
+      "model": "d10269dc-fa75-43ae-9c68-7ec72b4e6a5a",
+      "rig": "3273382c-587c-4702-b771-e6a1a37501af"
+    },
+    "beast-hind": {
+      "concepts": [
+        {
+          "task": "2f864bfe-4a47-4634-89cc-c608abb4123b",
+          "file": "art/tripo/raw/beast-hind-concept1.jpg"
+        }
+      ],
+      "concept": "2f864bfe-4a47-4634-89cc-c608abb4123b",
+      "model": "00b2966c-a7b5-4a78-a9fb-7fae553a5822",
+      "rig": "656467c6-e531-45f5-93bb-9fcd74a5d502",
+      "anims": {
+        "walk": "e8f17764-0173-4c71-b932-e4f266ff71f4"
+      }
+    },
+    "beast-hare": {
+      "concepts": [
+        {
+          "task": "443f6759-2f96-46df-a6b3-3e92444a9116",
+          "file": "art/tripo/raw/beast-hare-concept1.jpg"
+        }
+      ],
+      "concept": "443f6759-2f96-46df-a6b3-3e92444a9116",
+      "model": "a285cc43-2eda-45c1-a8ee-e575eb77e59b",
+      "rig": "56729bd5-9e33-43d9-9a78-5e2ffea355ed",
+      "anims": {
+        "walk": "503a185a-0818-4a4a-806a-4e7b715f5d8c"
+      }
+    },
+    "beast-roe": {
+      "concepts": [
+        {
+          "task": "1d657593-fff2-4013-bbb1-e3105e9f7a50",
+          "file": "art/tripo/raw/beast-roe-concept1.jpg"
+        }
+      ],
+      "concept": "1d657593-fff2-4013-bbb1-e3105e9f7a50",
+      "model": "c764b098-600e-4732-8f40-3bc45ae87819",
+      "rig": "2b868a6e-dc6f-467c-bb4e-fa734f13a03b",
+      "anims": {
+        "walk": "13e2cd8c-cae5-4c8f-b95f-76e67b410a28"
+      }
+    },
+    "beast-fox": {
+      "concepts": [
+        {
+          "task": "b61a212d-30ab-405f-ad90-61d7262982ec",
+          "file": "art/tripo/raw/beast-fox-concept1.jpg"
+        },
+        {
+          "task": "5d8bf979-6d35-471e-819d-f9dccd195031",
+          "file": "art/tripo/raw/beast-fox-concept2.jpg"
+        }
+      ],
+      "concept": "5d8bf979-6d35-471e-819d-f9dccd195031",
+      "v1": {
+        "model": "6f463b7b-ab2f-46cc-ac0b-37a429b47666",
+        "rig": "377dfb8e-11ae-47bb-a848-72ec8b7d5c20",
+        "anims": {
+          "walk": "c09921bb-f43b-47fe-950a-6fd97de0c138"
+        }
+      },
+      "pick": 1,
+      "model": "87f39afb-40ca-4758-814d-22112552bc2c",
+      "rig": "6f4e45e1-6954-4315-9747-81b9cfc99cf9",
+      "anims": {
+        "walk": "d8e3dc51-0f1c-400f-a618-b3392b429124"
+      }
+    },
+    "beast-wolf": {
+      "concepts": [
+        {
+          "task": "172fc5e0-a690-4f30-af22-e397f671ea04",
+          "file": "art/tripo/raw/beast-wolf-concept1.jpg"
+        }
+      ],
+      "concept": "172fc5e0-a690-4f30-af22-e397f671ea04",
+      "model": "1ada5162-2718-40cf-99b7-ce839fe5cefe",
+      "rig": "6d731d18-d1e9-4e46-ab70-46435b6989fe",
+      "anims": {
+        "walk": "16695b76-b54c-465a-8287-a155f2c21d9f"
+      }
     }
   },
   "ledger": [
@@ -220,6 +331,286 @@
       "label": "beast-moose walk",
       "type": "animate_retarget",
       "task": "02a4da7d-af01-4985-aa14-a1453ad8c30d",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T11:39:11.578Z",
+      "label": "beast-maral образец",
+      "type": "text_to_image",
+      "task": "f25e3a8e-61f2-4744-99c8-19208c1857b0",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:39:15.635Z",
+      "label": "beast-grouse образец",
+      "type": "text_to_image",
+      "task": "a2c9babf-f7e3-418a-a207-8d10e998ab54",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:39:15.682Z",
+      "label": "beast-hind образец",
+      "type": "text_to_image",
+      "task": "2f864bfe-4a47-4634-89cc-c608abb4123b",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:39:15.852Z",
+      "label": "beast-hare образец",
+      "type": "text_to_image",
+      "task": "443f6759-2f96-46df-a6b3-3e92444a9116",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:39:19.896Z",
+      "label": "beast-roe образец",
+      "type": "text_to_image",
+      "task": "1d657593-fff2-4013-bbb1-e3105e9f7a50",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:39:19.903Z",
+      "label": "beast-fox образец",
+      "type": "text_to_image",
+      "task": "b61a212d-30ab-405f-ad90-61d7262982ec",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:39:24.253Z",
+      "label": "beast-wolf образец",
+      "type": "text_to_image",
+      "task": "172fc5e0-a690-4f30-af22-e397f671ea04",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:40:00.002Z",
+      "label": "beast-maral образец",
+      "type": "text_to_image",
+      "task": "fc52fd49-e3fc-4483-9887-2bf67c5e3efc",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:41:27.327Z",
+      "label": "beast-wolf модель",
+      "type": "image_to_model",
+      "task": "1ada5162-2718-40cf-99b7-ce839fe5cefe",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T11:41:31.217Z",
+      "label": "beast-roe модель",
+      "type": "image_to_model",
+      "task": "c764b098-600e-4732-8f40-3bc45ae87819",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T11:41:31.416Z",
+      "label": "beast-fox модель",
+      "type": "image_to_model",
+      "task": "6f463b7b-ab2f-46cc-ac0b-37a429b47666",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T11:41:32.840Z",
+      "label": "beast-maral модель",
+      "type": "image_to_model",
+      "task": "215adaee-1695-4ff5-9d7a-268246f9c6e9",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T11:41:35.192Z",
+      "label": "beast-hind модель",
+      "type": "image_to_model",
+      "task": "00b2966c-a7b5-4a78-a9fb-7fae553a5822",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T11:41:42.955Z",
+      "label": "beast-grouse модель",
+      "type": "image_to_model",
+      "task": "d10269dc-fa75-43ae-9c68-7ec72b4e6a5a",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T11:41:59.907Z",
+      "label": "beast-hare модель",
+      "type": "image_to_model",
+      "task": "a285cc43-2eda-45c1-a8ee-e575eb77e59b",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T11:42:51.110Z",
+      "label": "beast-maral проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "8a826ba8-881e-4699-8f4b-ca61eca863a0",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T11:42:53.424Z",
+      "label": "beast-hind проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "8efd2918-9e73-45cb-807c-5efa74be491a",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T11:42:54.834Z",
+      "label": "beast-roe проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "579267db-563c-4eb6-b7f3-c028fcf98ce3",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T11:42:57.208Z",
+      "label": "beast-fox проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "6549f8b4-ff35-4d72-8234-d9b419625fd5",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T11:42:58.869Z",
+      "label": "beast-wolf проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "cc82ce50-eb8f-4d51-a7f3-ae2819541c29",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T11:43:01.170Z",
+      "label": "beast-hare проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "1c544f5c-29c6-40ed-b6c4-708aed044328",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T11:43:02.957Z",
+      "label": "beast-grouse проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "4bced6aa-6ec1-4e7e-8e05-7797dad48fcb",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T11:43:49.937Z",
+      "label": "beast-maral скелет",
+      "type": "animate_rig",
+      "task": "0c189f8d-57fe-4868-a862-adbf99e8969a",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T11:43:59.955Z",
+      "label": "beast-maral walk",
+      "type": "animate_retarget",
+      "task": "b1436664-ecfb-4e05-a192-51bd8e3163fa",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T11:44:01.115Z",
+      "label": "beast-hind скелет",
+      "type": "animate_rig",
+      "task": "656467c6-e531-45f5-93bb-9fcd74a5d502",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T11:44:10.242Z",
+      "label": "beast-roe скелет",
+      "type": "animate_rig",
+      "task": "2b868a6e-dc6f-467c-bb4e-fa734f13a03b",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T11:44:12.917Z",
+      "label": "beast-fox скелет",
+      "type": "animate_rig",
+      "task": "377dfb8e-11ae-47bb-a848-72ec8b7d5c20",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T11:44:14.914Z",
+      "label": "beast-hind walk",
+      "type": "animate_retarget",
+      "task": "e8f17764-0173-4c71-b932-e4f266ff71f4",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T11:44:15.998Z",
+      "label": "beast-roe walk",
+      "type": "animate_retarget",
+      "task": "13e2cd8c-cae5-4c8f-b95f-76e67b410a28",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T11:44:23.418Z",
+      "label": "beast-fox walk",
+      "type": "animate_retarget",
+      "task": "c09921bb-f43b-47fe-950a-6fd97de0c138",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T11:44:27.008Z",
+      "label": "beast-wolf скелет",
+      "type": "animate_rig",
+      "task": "6d731d18-d1e9-4e46-ab70-46435b6989fe",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T11:44:32.392Z",
+      "label": "beast-wolf walk",
+      "type": "animate_retarget",
+      "task": "16695b76-b54c-465a-8287-a155f2c21d9f",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T11:44:33.632Z",
+      "label": "beast-hare скелет",
+      "type": "animate_rig",
+      "task": "56729bd5-9e33-43d9-9a78-5e2ffea355ed",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T11:44:39.151Z",
+      "label": "beast-grouse скелет",
+      "type": "animate_rig",
+      "task": "3273382c-587c-4702-b771-e6a1a37501af",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T11:44:47.781Z",
+      "label": "beast-hare walk",
+      "type": "animate_retarget",
+      "task": "503a185a-0818-4a4a-806a-4e7b715f5d8c",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T11:46:14.603Z",
+      "label": "beast-fox образец",
+      "type": "text_to_image",
+      "task": "5d8bf979-6d35-471e-819d-f9dccd195031",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T11:48:19.397Z",
+      "label": "beast-fox модель",
+      "type": "image_to_model",
+      "task": "87f39afb-40ca-4758-814d-22112552bc2c",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T11:48:25.714Z",
+      "label": "beast-fox проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "372c8bcb-b4fb-4f13-be23-6067a035b6c0",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T11:48:39.374Z",
+      "label": "beast-fox скелет",
+      "type": "animate_rig",
+      "task": "6f4e45e1-6954-4315-9747-81b9cfc99cf9",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T11:48:49.548Z",
+      "label": "beast-fox walk",
+      "type": "animate_retarget",
+      "task": "d8e3dc51-0f1c-400f-a618-b3392b429124",
       "credits": 10
     }
   ]

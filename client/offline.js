@@ -29,12 +29,12 @@ export function initCache(game) {
     else game.ui.toast('Вышло обновление игры — оно включится при следующем запуске', 'gold', 6000);
   });
   navigator.serviceWorker.register('/sw.js').catch(() => {});
-  // остальные файлы докачиваем, когда кэш заработал, а игра уже идёт; телефону не нужны полные герои, компьютеру — облегчённые
+  // остальные файлы докачиваем, когда кэш заработал, а игра уже идёт; телефону не нужны полные герои и звери, компьютеру — облегчённые
   navigator.serviceWorker.ready.then((reg) => {
     setTimeout(() => {
       const sw = reg.active || navigator.serviceWorker.controller;
       if (!sw || (navigator.connection && navigator.connection.saveData)) return;
-      sw.postMessage({ t: 'fill', skip: isTouch() ? '/(hero-[a-z]+|npc-vendor)\\.glb$' : '\\.lite\\.glb$' });
+      sw.postMessage({ t: 'fill', skip: isTouch() ? '/(hero-[a-z]+|npc-vendor|fauna/[a-z]+)\\.glb$' : '\\.lite\\.glb$' });
     }, +(q.get('sw') || 0) > 1 ? 300 : 12000);
   }, () => {});
 }

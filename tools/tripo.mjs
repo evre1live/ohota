@@ -141,7 +141,8 @@ async function concept(id) {
   else if (m.group === 'hero') body = { type: 'text_to_image', prompt: `${spec.conceptLead} ${m.pose || spec.pose}. ${m.prompt}. ${m.style || spec.style}. ${spec.concept}`.slice(0, 1024) };
   else if (m.group === 'beast') {
     const L = spec.leads.beast;
-    body = { type: 'text_to_image', prompt: `${L.lead} ${m.prompt[0].toUpperCase()}${m.prompt.slice(1)}. ${m.style || L.style}. ${L.concept}`.slice(0, 1024) };
+    // у птицы свой зачин: стоит на двух лапах, крылья сложены
+    body = { type: 'text_to_image', prompt: `${m.lead || L.lead} ${m.prompt[0].toUpperCase()}${m.prompt.slice(1)}. ${m.style || L.style}. ${L.concept}`.slice(0, 1024) };
   }
   else {
     // рыба — строго сбоку головой влево (плоская — сверху), предметы — в три четверти: так модель выходит в известном положении

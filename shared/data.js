@@ -24,37 +24,37 @@ export const DAY_PARTS = { dawn: 'Рассвет', day: 'День', dusk: 'За�
  */
 export const ANIMALS = [
   {
-    id: 'maral', name: 'Марал', rar: 1, w: [240, 340], H: 1.5, L: 2.3, model: 'stag', k: 0.5,
+    id: 'maral', name: 'Марал', rar: 1, w: [240, 340], H: 1.5, L: 2.3, model: 'maral', k: 1,
     walk: 1.25, trot: 4.6, run: 12.5, sight: 150, hear: 70, nose: 95, calm: 0.035, flee: 240, tough: 1, price: 380, xp: 110,
     track: ['hoof', 1.1], herd: [1, 1], horns: true, call: true,
     about: 'Бык с ветвистыми рогами. Держится у стада, на заре выходит в падь. Осенью идёт на голос соперника — на манок.'
   },
   {
-    id: 'maralka', name: 'Маралуха', rar: 0, w: [150, 220], H: 1.3, L: 2.0, model: 'deer', k: 0.46,
+    id: 'maralka', name: 'Маралуха', rar: 0, w: [150, 220], H: 1.3, L: 2.0, model: 'hind', k: 1,
     walk: 1.2, trot: 4.4, run: 12, sight: 160, hear: 75, nose: 100, calm: 0.03, flee: 240, tough: 0.85, price: 150, xp: 55,
     track: ['hoof', 1.0], herd: [3, 5], horns: false, call: false,
     about: 'Самка марала. Сторожит стадо: первой поднимает голову и первой срывается с места.'
   },
   {
-    id: 'roe', name: 'Косуля', rar: 0, w: [22, 36], H: 0.75, L: 1.15, model: 'deer', k: 0.27,
+    id: 'roe', name: 'Косуля', rar: 0, w: [22, 36], H: 0.75, L: 1.15, model: 'roe', k: 1,
     walk: 1.1, trot: 4.2, run: 13.5, sight: 130, hear: 80, nose: 80, calm: 0.04, flee: 200, tough: 0.5, price: 90, xp: 40,
     track: ['hoofS', 0.6], herd: [1, 3], horns: false, call: false,
     about: 'Мелкий осторожный олень опушек. Замирает, слушает — и уходит высокими прыжками.'
   },
   {
-    id: 'fox', name: 'Лисица', rar: 1, w: [5, 9], H: 0.4, L: 0.75, model: 'fox', k: 0.2,
+    id: 'fox', name: 'Лисица', rar: 1, w: [5, 9], H: 0.4, L: 0.75, model: 'fox', k: 1,
     walk: 1.3, trot: 3.6, run: 11.5, sight: 110, hear: 90, nose: 70, calm: 0.05, flee: 170, tough: 0.3, price: 130, xp: 50,
     track: ['paw', 0.35], herd: [1, 1], horns: false, call: false,
     about: 'Мышкует на лугу и вдоль троп. Небольшая цель: бить надо точно.'
   },
   {
-    id: 'wolf', name: 'Волк', rar: 2, w: [38, 60], H: 0.8, L: 1.25, model: 'wolf', k: 0.36,
+    id: 'wolf', name: 'Волк', rar: 2, w: [38, 60], H: 0.8, L: 1.25, model: 'wolf', k: 1,
     walk: 1.5, trot: 4.8, run: 14.5, sight: 170, hear: 95, nose: 130, calm: 0.02, flee: 300, tough: 0.8, price: 420, xp: 150,
     track: ['paw', 0.7], herd: [2, 3], horns: false, call: false, predator: true, fierce: 11, maul: 28,
     about: 'Стая держится в Волчьем логу и выходит в сумерках. Чует охотника дальше всех. Раненый или загнанный — бросается.'
   },
   {
-    id: 'king', name: 'Царь-марал', rar: 4, w: [360, 430], H: 1.72, L: 2.6, model: 'stag', k: 0.58,
+    id: 'king', name: 'Царь-марал', rar: 4, w: [360, 430], H: 1.72, L: 2.6, model: 'maral', k: 1.16,
     walk: 1.2, trot: 4.8, run: 13.5, sight: 190, hear: 85, nose: 120, calm: 0.015, flee: 330, tough: 1.35, price: 6000, xp: 1400,
     track: ['hoofL', 1.25], herd: [1, 1], horns: true, call: true,
     about: 'Старый бык со светлой шкурой и рогами, как корона. Выходит на заре к озеру и в дальний край пади. Ошибок не прощает.'

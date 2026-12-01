@@ -58,6 +58,57 @@
       "name": "Рысь",
       "prompt": "a Eurasian lynx in thick winter fur: medium-sized wild cat with long strong legs and very large furry paws, soft greyish-beige coat with small dark spots on the body and legs, short bobbed tail with a black tip, pointed ears with long black tufts, a ruff of long pale fur around the cheeks, yellow-green eyes, white chest and belly",
       "style": "Stylized semi-realistic look for a winter taiga hunting game: chunky readable shapes, slightly simplified proportions, hand-painted fur texture with soft colour variation, soft matte materials"
+    },
+    {
+      "id": "beast-maral",
+      "group": "beast",
+      "rigType": "quadruped",
+      "name": "Марал",
+      "prompt": "a Siberian red deer stag (Altai maral) in the autumn rut, one animal with one head: big powerful deer, a long thick neck with a shaggy dark chocolate-brown mane under the throat, pale buff-grey body, dark brown legs, a large cream-coloured rump patch around a short tail, big wide-spreading many-tined antlers with ivory tips growing from the top of its head, dark eyes and a black nose"
+    },
+    {
+      "id": "beast-hind",
+      "group": "beast",
+      "rigType": "quadruped",
+      "name": "Маралуха",
+      "prompt": "a Siberian red deer hind (female maral): large graceful deer without antlers, long slender neck, reddish grey-brown coat, slightly darker neck and legs, a pale cream rump patch around a short tail, big upright ears, dark eyes and a black nose"
+    },
+    {
+      "id": "beast-roe",
+      "group": "beast",
+      "rigType": "quadruped",
+      "name": "Косуля",
+      "prompt": "a European roe deer doe in autumn coat: small slender deer without antlers, warm greyish-brown coat, a white heart-shaped rump patch, black nose with a white chin, big rounded ears, thin long legs with small dark hooves, no visible tail"
+    },
+    {
+      "id": "beast-fox",
+      "group": "beast",
+      "rigType": "quadruped",
+      "name": "Лисица",
+      "prompt": "a red fox standing calmly: slim agile body, bright orange-red fur, white chest, throat and lower jaw, black lower legs like stockings, black backs of the pointed ears, a long very bushy orange tail with a white tip held straight out behind the body, level with the back and clearly above the ground, well away from the hind legs, narrow pointed muzzle with a black nose, amber eyes, all four legs straight and clearly apart"
+    },
+    {
+      "id": "beast-wolf",
+      "group": "beast",
+      "rigType": "quadruped",
+      "name": "Волк",
+      "prompt": "a Eurasian grey wolf in thick autumn fur: big strong long-legged canine, grey coat with a tawny-brown and darker grey saddle on the back, lighter cream-grey belly, legs and muzzle, a long bushy grey tail hanging down with a dark tip, broad head with pointed upright ears and amber eyes"
+    },
+    {
+      "id": "beast-hare",
+      "group": "beast",
+      "rigType": "quadruped",
+      "name": "Заяц-беляк",
+      "prompt": "a mountain hare in autumn coat: compact rounded body, grey-brown fur with soft speckles, white belly and a short white fluffy tail, very long upright ears with black tips, big dark eyes on the sides of the head, long strong hind legs folded under the body and long hind feet, short front legs"
+    },
+    {
+      "id": "beast-grouse",
+      "group": "beast",
+      "rigType": "avian",
+      "name": "Глухарь",
+      "lead": "A single wild bird, 3D video game asset concept, three-quarter front view from the left at eye level, the whole bird visible from beak to tail, standing on both feet, wings folded close to the body, tail closed and lowered, head forward.",
+      "anims": [],
+      "prompt": "a male western capercaillie (wood grouse): large dark slate-grey forest bird, a glossy metallic dark green breast, a bright red eyebrow wattle above the eye, a pale ivory hooked beak, a shaggy dark beard of feathers under the chin, brown folded wings with a small white shoulder spot, a long dark rounded tail with white spots underneath, thick feathered legs"
     }
   ]
 }
