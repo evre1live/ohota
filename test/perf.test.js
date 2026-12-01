@@ -144,3 +144,24 @@ test('подбор при загрузке: слабая машина уходи
   const res3 = await pickQuality({ start: { tier: 'medium' }, top: 'high', refl: 2, cost: s3.cost });
   assert.deepEqual([res3.tier, res3.refl], ['high', 2]);
 });
+
+test('подъём ступени на ходу: минута с большим запасом — ступень выше, попытка одна', async () => {
+  const { newRiser, riseStep, RISE_N, UP_MS } = await import('../client/perf.js');
+  const st = newRiser();
+  // мало замеров — рано
+  for (let i = 0; i < RISE_N - 1; i++) assert.equal(riseStep(st, 5, 'medium'), null);
+  assert.equal(riseStep(st, 5, 'medium'), 'high');
+  // на «среднем» второй раз за заход не пробуем, даже с тем же запасом
+  for (let i = 0; i < RISE_N * 2; i++) assert.equal(riseStep(st, 5, 'medium'), null);
+  // с «низкого» — своя попытка
+  let got = null;
+  for (let i = 0; i < RISE_N; i++) got = riseStep(st, 4, 'low') || got;
+  assert.equal(got, 'medium');
+  // запаса нет (тяжёлые кадры дороже порога) — не поднимаемся
+  const st2 = newRiser();
+  for (let i = 0; i < RISE_N * 2; i++) assert.equal(riseStep(st2, i % 4 === 0 ? 6 : UP_MS.medium + 1, 'medium'), null);
+  // выше потолка не идём, и с верхней ступени — некуда
+  const st3 = newRiser();
+  for (let i = 0; i < RISE_N * 2; i++) assert.equal(riseStep(st3, 3, 'medium', 'medium'), null);
+  for (let i = 0; i < RISE_N * 2; i++) assert.equal(riseStep(st3, 3, 'high'), null);
+});

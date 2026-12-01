@@ -11,7 +11,12 @@ import { settings, saveSettings } from './profile.js';
 import { showCode, agoText, plural } from '../shared/cloud.js';
 import { TOOL_NAME } from './hunt.js';
 import { $, $$, el, esc, clamp } from './util.js';
+import { glyphHtml } from './glyphs.js';
 
+// на телефоне подсказка действия — кнопка: вместо клавиши значок касания
+const TAP = '<span class="tap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.500V5.500a1.500 1.500 0 0 1 3 0v5.500"/><path d="M12 10V8.500a1.500 1.500 0 0 1 3 0V11"/><path d="M15 10.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.900-2.600l-2.300-3.300a1.500 1.500 0 0 1 2.400-1.800L9 15"/></svg></span>';
+/** iPhone и iPad в Safari, игра не с экрана «Домой»: полного экрана там иначе нет. */
+const iosHint = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches;
 const svg = (vb, d, fill = true) => `<svg viewBox="${vb}" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
 const ANTL = 'M32 60c-5 0-8-4-8-9 0-4 2-6 2-9-6-2-11-6-13-12-1-3-1-5-1-8l-5-6c-2-2 1-5 3-3l4 4c1-4 1-8-1-12-1-3 3-4 4-2 2 5 3 10 2 15 0 5 1 9 5 12 0-5-1-9-3-14-1-3 3-4 4-1 2 5 3 11 3 16 1 1 2 1 4 1s3 0 4-1c0-5 1-11 3-16 1-3 5-2 4 1-2 5-3 9-3 14 4-3 5-7 5-12-1-5 0-10 2-15 1-2 5-1 4 2-2 4-2 8-1 12l4-4c2-2 5 1 3 3l-5 6c0 3 0 5-1 8-2 6-7 10-13 12 0 3 2 5 2 9 0 5-3 9-8 9z';
 const I = {
@@ -73,6 +78,10 @@ export class UI {
       const t = $('#chatIn').value.trim();
       if (t) this.g.sendChat(t);
       this.chat(false);
+    });
+    // на телефоне клавиатуру прячут касанием мимо поля — тогда и чат закрывается
+    $('#chatIn').addEventListener('blur', () => {
+      if (this.chatOpen && this.g.input.touch.on) setTimeout(() => this.chatOpen && this.chat(false), 120);
     });
     iconHooks.ready = () => {
       // значки зверей дорисовались: обновить то, где они показаны
@@ -201,11 +210,12 @@ export class UI {
       this.promptKey = '';
       return;
     }
-    const key = o.key + o.text;
+    const kb = this.g.input.touch.on ? TAP : this.g.glyph('use') || `<kbd>${o.key}</kbd>`;
+    const key = kb + o.text;
     if (key !== this.promptKey) {
       this.promptKey = key;
       b.classList.remove('hidden');
-      b.innerHTML = `<span class="key"><svg viewBox="0 0 36 36"><circle class="tr" cx="18" cy="18" r="15.500"/><circle class="pr" cx="18" cy="18" r="15.500" stroke-dasharray="97.400" stroke-dashoffset="97.400"/></svg><kbd>${o.key}</kbd></span><span>${esc(o.text)}</span>`;
+      b.innerHTML = `<span class="key"><svg viewBox="0 0 36 36"><circle class="tr" cx="18" cy="18" r="15.500"/><circle class="pr" cx="18" cy="18" r="15.500" stroke-dasharray="97.400" stroke-dashoffset="97.400"/></svg>${kb}</span><span>${esc(o.text)}</span>`;
       this.promptRing = b.querySelector('.pr');
       b.querySelector('.tr').style.display = o.k < 0 ? 'none' : '';
     }
@@ -252,7 +262,7 @@ export class UI {
     const item = (tool, id, x, y) => `<div class="wi w-${tool}" style="left:${x}%;top:${y}%;transform:translate(-50%,-50%)">${tool === 'bino' ? I.bino : `<img src="${itemIcon(id)}" alt="" style="${SILH}">`}</div>`;
     b.innerHTML = `<svg viewBox="0 0 100 100"><path class="sec ${o.sel === 'rifle' ? 'on' : ''}" d="${sec(240, 360)}"/><path class="sec ${o.sel === 'bino' ? 'on' : ''}" d="${sec(0, 120)}"/><path class="sec ${o.sel === 'call' ? 'on' : ''}" d="${sec(120, 240)}"/><circle class="hub" cx="50" cy="50" r="15.500"/></svg>
       ${item('rifle', eq.rifle, 22, 35)}${item('bino', eq.optic, 78, 35)}${item('call', eq.call, 50, 82)}
-      <div class="wl">${TOOL_NAME[o.sel]}</div><div class="wk">Отпустите <kbd>G</kbd> — взять в руки</div>`;
+      <div class="wl">${TOOL_NAME[o.sel]}</div><div class="wk">Отпустите ${this.g.glyph('wheel')} — взять в руки</div>`;
   }
   health(hp) {
     const b = $('#health');
@@ -307,7 +317,7 @@ export class UI {
       return;
     }
     const W = innerWidth, H = innerHeight;
-    const key = `${mode}|${W}|${H}|${o.rifle ? o.rifle.id : ''}|${o.zoomId || ''}`;
+    const key = `${mode}|${W}|${H}|${o.rifle ? o.rifle.id : ''}|${o.zoomId || ''}|${this.g.input.device}`;
     if (key !== this.scopeKey || mode !== this.scopeMode) {
       this.scopeKey = key;
       this.scopeMode = mode;
@@ -344,7 +354,7 @@ export class UI {
       <mask id="sm"><rect width="${W}" height="${H}" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="#000"/></mask></defs>
       <rect width="${W}" height="${H}" fill="#020303" mask="url(#sm)"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#sg)"/>
       <g stroke="#0b0b0b" fill="none"><path d="M${cx - R} ${cy}H${cx - R * 0.3}M${cx + R * 0.3} ${cy}H${cx + R}M${cx} ${cy + R * 0.3}V${cy + R}" stroke-width="5"/><path d="M${cx - R * 0.3} ${cy}H${cx - 7}M${cx + 7} ${cy}H${cx + R * 0.3}M${cx} ${cy - R}V${cy - 7}M${cx} ${cy + 7}V${cy + R * 0.3}" stroke-width="1.400"/><circle cx="${cx}" cy="${cy}" r="1.500" fill="#0b0b0b"/>${ticks}</g></svg>
-      <div class="lbl">${o.scope}× · <kbd>Shift</kbd> задержать дыхание</div>`;
+      <div class="lbl">${o.scope}×${this.g.input.touch.on ? ' · «Дыхание» — задержать' : ` · ${this.g.glyph('breath')} задержать дыхание`}</div>`;
   }
   binoSvg(W, H, o) {
     const R = Math.min(H * 0.47, W * 0.285);
@@ -364,14 +374,14 @@ export class UI {
       this.targetKey = '';
       return;
     }
-    const key = `${info.id}|${info.known ? 1 : 0}|${info.name || ''}|${info.state || ''}|${info.range ? Math.round(info.range / 5) : ''}|${info.rate || ''}|${info.wounded ? 1 : 0}`;
+    const key = `${info.id}|${info.known ? 1 : 0}|${info.name || ''}|${info.state || ''}|${info.range ? Math.round(info.range / 5) : ''}|${info.rate || ''}|${info.wounded ? 1 : 0}|${this.g.input.device}`;
     if (key !== this.targetKey) {
       this.targetKey = key;
       b.classList.remove('hidden');
       const call = info.known
         ? `<div class="call"><div class="ci"><img src="${animalIcon(ANIMALS.find((a) => a.name === info.name).id)}" alt=""></div><div class="cb"><div class="cn" style="color:${info.color}">${esc(info.name)}</div>
             <div class="cs ${info.alert ? 'al' : ''}">${[info.state, info.wounded ? 'ранен' : '', info.range ? `${info.range} м` : '', info.rate || ''].filter(Boolean).map(esc).join(' · ')}</div>
-            <div class="cq"><kbd>Q</kbd>${this.g.solo ? 'Отметить' : 'Отметить для отряда'}</div></div></div>`
+            <div class="cq">${this.g.input.touch.on ? 'Кнопка «Отметить» — ' : this.g.glyph('mark')}${this.g.input.touch.on ? (this.g.solo ? 'на карту' : 'для отряда') : this.g.solo ? 'Отметить' : 'Отметить для отряда'}</div></div></div>`
         : `<div class="call"><div class="cb"><div class="cs">Кто это? Держите бинокль на звере…</div><div class="scan"><i></i></div></div></div>`;
       b.innerHTML = `<div class="br ${info.known ? 'id' : ''}"><i></i><i></i><i></i><i></i></div>${call}`;
       this.tBr = b.querySelector('.br');
@@ -623,20 +633,21 @@ export class UI {
     const code = ($('#code') || {}).value || g.urlCode || '';
     this.screen.innerHTML = `<div class="title">
       <div><div class="logo"><span class="antl"></span><div>ОХОТА<small>${esc(LOC.name.toUpperCase())} · ОХОТА С ДРУЗЬЯМИ</small></div></div></div>
-      <div class="tcol">
+      <div class="tcol"><div class="tg">
         ${err ? `<div class="terr">${esc(err)}</div>` : ''}
         ${p.xp > 0 ? `<div class="tstat"><span>Уровень ${lv.lvl} · ${esc(lv.title)}</span><span class="y">${coin(p.coins)}</span><span>Трофеев: ${p.stats.kills}</span></div>` : ''}
         <div class="lbl">Имя охотника</div>
         <input class="tx" id="name" maxlength="16" placeholder="Как вас зовут?" value="${esc(typed ?? p.name ?? '')}" autocomplete="off" spellcheck="false">
         ${hs.length ? `<div class="lbl">Герой</div><div class="heroes">${hs.map((h) => `<button class="hero ${p.look && p.look.hero === h.id ? 'on' : ''}" data-a="hero" data-id="${h.id}" title="${esc(h.name)}" style="background-image:url(${h.face || ''})"></button>`).join('')}</div>` : ''}
-        <div class="lbl">Место охоты</div>
+        </div><div class="tg"><div class="lbl">Место охоты</div>
         <div class="locs">${LOCATIONS.map((l) => `<button class="locb ${l.id === LOC.id ? 'on' : ''}" data-a="loc" data-id="${l.id}" style="background-image:linear-gradient(180deg,rgba(8,14,12,.05),rgba(8,14,12,.78)),url(img/loc-${l.id}.jpg)"><b>${esc(l.name)}</b><span>${esc(l.sub)}</span></button>`).join('')}</div>
         <button class="btn pri" data-a="solo">Одиночная охота</button>
         ${g.offline ? '' : `<div class="row"><button class="btn" data-a="create">Собрать отряд</button></div>
         <div class="row"><input class="tx code" id="code" maxlength="4" placeholder="КОД" value="${esc(code)}" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">Войти по коду</button></div>`}
         <div class="tfoot"><button class="btn sm" data-a="open" data-p="settings">Настройки</button><button class="btn sm" data-a="open" data-p="help">Как играть</button><button class="btn sm" data-a="open" data-p="journal">Журнал</button></div>
         <div class="tnote ${g.serverUp === false ? '' : 'hidden'}" id="srvNote">Сервер просыпается — общий отряд будет доступен через минуту. Одиночная охота работает уже сейчас.</div>
-      </div></div>`;
+        ${iosHint() ? '<div class="tnote">На iPhone игра откроется на весь экран, если добавить её на экран «Домой»: «Поделиться» → «На экран „Домой“».</div>' : ''}
+      </div></div></div>`;
   }
 
   // ───── панели ─────
@@ -682,10 +693,12 @@ export class UI {
   renderPause() {
     const g = this.g;
     const role = g.profile.role || '';
-    const roles = g.solo ? '' : `<div class="tnote">Роль в отряде: загонщики стучат (H) и гонят зверя на стрелков; стрелок на номере стоит тихо — зверь замечает его позже. Зверь из загона засчитывается и загонщику.</div><div class="roles">${ROLES.map((r) => `<button class="btn sm ${r === role ? 'on' : ''}" data-a="role" data-p="${r}">${ROLE_NAME[r]}</button>`).join('')}</div>`;
+    const knock = g.input.touch.on ? 'кнопкой «Стук»' : g.glyph('drive');
+    const roles = g.solo ? '' : `<div class="tnote">Роль в отряде: загонщики стучат (${knock}) и гонят зверя на стрелков; стрелок на номере стоит тихо — зверь замечает его позже. Зверь из загона засчитывается и загонщику.</div><div class="roles">${ROLES.map((r) => `<button class="btn sm ${r === role ? 'on' : ''}" data-a="role" data-p="${r}">${ROLE_NAME[r]}</button>`).join('')}</div>`;
     const room = g.solo ? '' : `<div class="code"><span>Код отряда</span><b>${esc(g.code)}</b><span style="flex:1"></span><button class="btn sm" data-a="copy">Скопировать ссылку</button></div><div class="tnote">Отправьте ссылку друзьям — они появятся ${LOC.id === 'taiga' ? 'у зимовья' : 'на кордоне'}. В отряде до ${MAX_PLAYERS} охотников.</div>${roles}`;
     this.frame('Привал', `<div class="pause">${room}
       <button class="btn pri" data-a="close">Продолжить охоту</button>
+      ${g.solo || !g.input.touch.on ? '' : '<button class="btn" data-a="chatopen">Написать отряду</button>'}
       <button class="btn" data-a="open" data-p="map">Карта долины</button>
       <button class="btn" data-a="open" data-p="bag">Рюкзак и снаряжение</button>
       <button class="btn" data-a="open" data-p="journal">Журнал охотника</button>
@@ -819,9 +832,9 @@ export class UI {
     this.frame('Настройки', `
       <div class="srow"><span>Графика<small>${s.quality === 'auto' ? `авто: подобрано «${qn}» под ваш компьютер` : 'выбрано вручную'}</small></span>${seg('quality', [['auto', 'Авто'], ['low', 'Низкая'], ['medium', 'Средняя'], ['high', 'Высокая']])}</div>
       <div class="srow"><span>Поле зрения</span>${rng('fov', 55, 85, 1, (v) => Math.round(v) + '°')}</div>
-      <div class="srow"><span>Чувствительность мыши</span>${rng('sens', 0.3, 2.5, 0.05, (v) => Number(v).toFixed(2))}</div>
+      <div class="srow"><span>${g.input.touch.on ? 'Чувствительность обзора' : g.input.device === 'pad' ? 'Чувствительность взгляда' : 'Чувствительность мыши'}</span>${rng('sens', 0.3, 2.5, 0.05, (v) => Number(v).toFixed(2))}</div>
       <div class="srow"><span>Инверсия по вертикали</span>${seg('invertY', [[false, 'Нет'], [true, 'Да']])}</div>
-      <div class="srow"><span>Прицел<small>правая кнопка мыши</small></span>${seg('aimToggle', [[false, 'Удерживать'], [true, 'Переключать']])}</div>
+      ${g.input.touch.on ? '' : `<div class="srow"><span>Прицел<small>${g.input.device === 'pad' ? 'левый курок' : 'правая кнопка мыши'}</small></span>${seg('aimToggle', [[false, 'Удерживать'], [true, 'Переключать']])}</div>`}
       <div class="srow"><span>Общая громкость</span>${rng('master', 0, 1, 0.01)}</div>
       <div class="srow"><span>Звуки</span>${rng('sfx', 0, 1, 0.01)}</div>
       <div class="srow"><span>Природа</span>${rng('amb', 0, 1, 0.01)}</div>
@@ -873,21 +886,21 @@ export class UI {
     const first = this.popts && this.popts.first;
     const k = (key, text) => `<kbd>${key}</kbd><span>${text}</span>`;
     const W = LOC.id === 'taiga';
+    // клавиши в тексте — под устройство: на телефоне вместо них названия кнопок на экране
+    const T = this.g.input.touch.on;
+    const pad = this.g.input.device === 'pad';
+    const G = (a) => this.g.glyph(a);
     this.frame(first ? (W ? 'Добро пожаловать в зимовье' : 'Добро пожаловать на кордон') : 'Как играть', `<div class="help">
       <h3>Охота — это терпение</h3>
-      <ol><li>${W ? 'Идите по зимнику к <b>ернику</b> и <b>солонцу</b> и читайте <b>следы</b> на снегу' : 'Идите по тропе к <b>Маральей пади</b> и ищите <b>следы</b>'}: у следа удерживайте <kbd>E</kbd> — узнаете, кто прошёл, давно ли и куда.</li>
-      <li>Заметив зверя, возьмите <b>бинокль</b> (<kbd>2</kbd>): подержите его на звере — узнаете вид; <kbd>Q</kbd> — отметить для отряда.</li>
-      <li>Зверь <b>слышит шаги, видит движение и чует запах по ветру</b>. Идите крадучись (<kbd>C</kbd>), заходите так, чтобы ветер дул от зверя к вам (стрелка «ветер» под картой).</li>
-      ${W ? '<li>На <b>лабазе</b> у солонца (<kbd>E</kbd> у лестницы) вас не учуют и не увидят: лоси и косули выходят к соли на заре и в сумерках.</li>' : '<li><b>Манок</b> (<kbd>3</kbd>) подзывает быков: марал отзовётся рёвом и выйдет на голос.</li>'}
-      <li>Цельтесь (<b>правая кнопка</b>) <b>по лопатке или в шею</b> — это чистый выстрел. <kbd>Shift</kbd> — задержать дыхание. На дальних дистанциях берите выше.</li>
-      <li>Заберите трофей (<kbd>E</kbd> у туши) и несите <b>егерю ${W ? 'в зимовье' : 'на кордон'}</b>: за монеты там покупают карабины, оптику, манки и рюкзаки.</li></ol>
-      <h3>Клавиши</h3>
-      <div class="keys">${k('W A S D', 'идти')}${k('Shift', 'бежать · в прицеле — задержать дыхание')}${k('C', 'красться')}${k('Пробел', 'прыжок')}
-      ${k('1 2 3', 'карабин, бинокль, манок')}${k('G', 'колесо выбора (удерживать)')}${k('ЛКМ', 'выстрел · трубить в манок')}${k('ПКМ', 'прицел · бинокль к глазам')}
-      ${k('R', 'перезарядить')}${k('E', 'осмотреть след, забрать трофей, егерь, вышка')}${k('Q', 'отметка для отряда')}${k('H', 'стучать и гнать зверя (загон)')}${k('Tab', 'карта долины')}
-      ${k('I', 'рюкзак')}${k('J', 'журнал')}${k('Enter', 'чат')}${k('V', 'голос')}${k('Esc', 'привал (меню)')}${k('F3', 'счётчик кадров')}</div>
+      <ol><li>${W ? 'Идите по зимнику к <b>ернику</b> и <b>солонцу</b> и читайте <b>следы</b> на снегу' : 'Идите по тропе к <b>Маральей пади</b> и ищите <b>следы</b>'}: у следа ${T ? 'держите подсказку «Осмотреть след»' : `удерживайте ${G('use')}`} — узнаете, кто прошёл, давно ли и куда.</li>
+      <li>Заметив зверя, возьмите <b>бинокль</b> (${T ? 'касание по поясу внизу' : G('bino')}): подержите его на звере — узнаете вид; ${T ? '«Отметить»' : G('mark')} — отметить для отряда.</li>
+      <li>Зверь <b>слышит шаги, видит движение и чует запах по ветру</b>. Идите крадучись (${T ? 'кнопка «Красться»' : G('crouch')}), заходите так, чтобы ветер дул от зверя к вам (стрелка «ветер» под картой).</li>
+      ${W ? `<li>На <b>лабазе</b> у солонца (${T ? 'подсказка у лестницы' : `${G('use')} у лестницы`}) вас не учуют и не увидят: лоси и косули выходят к соли на заре и в сумерках.</li>` : `<li><b>Манок</b> (${T ? 'касание по поясу' : G('call')}) подзывает быков: марал отзовётся рёвом и выйдет на голос.</li>`}
+      <li>Цельтесь (${T ? 'кнопка «Прицел»' : pad ? G('aim') : '<b>правая кнопка</b>'}) <b>по лопатке или в шею</b> — это чистый выстрел. ${T ? '«Дыхание»' : G('breath')} — задержать дыхание. На дальних дистанциях берите выше.</li>
+      <li>Заберите трофей (${T ? 'подсказка у туши' : `${G('use')} у туши`}) и несите <b>егерю ${W ? 'в зимовье' : 'на кордон'}</b>: за монеты там покупают карабины, оптику, манки и рюкзаки.</li></ol>
+      ${this.controlsHelp(k)}
       <h3>Отряд</h3>
-      <p>В меню привала (<kbd>Esc</kbd>) выберите роль. <b>Загонщики</b> заходят за зверя и стучат (<kbd>H</kbd>): звери в восьмидесяти метрах уходят прочь — на <b>стрелков на номерах</b>, которые стоят не шевелясь (так зверь замечает их позже). Зверь, добытый из загона, засчитывается и загонщику — четверть цены и треть опыта. Когда в долине двое и больше, егерь даёт <b>общий заказ</b> с часами: награда каждому, кто в долине. Лучшие трофеи попадают в <b>рекорды долины</b> — они на доске у прилавка и в журнале.</p>
+      <p>В меню привала (${T ? 'кнопка ☰' : G('menu')}) выберите роль. <b>Загонщики</b> заходят за зверя и стучат (${T ? 'кнопка «Стук»' : G('drive')}): звери в восьмидесяти метрах уходят прочь — на <b>стрелков на номерах</b>, которые стоят не шевелясь (так зверь замечает их позже). Зверь, добытый из загона, засчитывается и загонщику — четверть цены и треть опыта. Когда в долине двое и больше, егерь даёт <b>общий заказ</b> с часами: награда каждому, кто в долине. Лучшие трофеи попадают в <b>рекорды долины</b> — они на доске у прилавка и в журнале.</p>
       <h3>Погода</h3>
       <p>Погода меняется сама. <b>Дождь</b> глушит шаги, но и видно хуже; в <b>тумане</b> зверь подпускает ближе; под тучами выходит охотнее. <b>Снег</b> глушит лес и шаги, а свежие следы на нём видны издалека — зато снегопад заметает старые.</p>
       ${W ? `<h3>Лёд</h3>
@@ -898,12 +911,35 @@ export class UI {
       cls: 'mid', foot: `<button class="btn pri" data-a="${first ? 'close' : 'back'}">${first ? 'В долину' : 'Понятно'}</button>`
     });
   }
+  /** Управление в справке: клавиатура, геймпад и телефон — первым то, чем играют сейчас. */
+  controlsHelp(k) {
+    const g = this.g;
+    const kind = g.input.pad.kind;
+    const pk = (actions, text) => `<span class="pk">${actions.map((a) => glyphHtml(a, 'pad', kind)).join('')}</span><span>${text}</span>`;
+    const kb = `<h3>Клавиатура и мышь</h3>
+      <div class="keys">${k('W A S D', 'идти')}${k('Shift', 'бежать · в прицеле — задержать дыхание')}${k('C', 'красться')}${k('Пробел', 'прыжок')}
+      ${k('1 2 3', 'карабин, бинокль, манок')}${k('G', 'колесо выбора (удерживать)')}${k('ЛКМ', 'выстрел · трубить в манок')}${k('ПКМ', 'прицел · бинокль к глазам')}
+      ${k('R', 'перезарядить')}${k('E', 'осмотреть след, забрать трофей, егерь, вышка')}${k('Q', 'отметка для отряда')}${k('H', 'стучать и гнать зверя (загон)')}${k('Tab', 'карта долины')}
+      ${k('I', 'рюкзак')}${k('J', 'журнал')}${k('Enter', 'чат')}${k('V', 'голос')}${k('Esc', 'привал (меню)')}${k('F3', 'счётчик кадров')}</div>`;
+    const pad = `<h3>Геймпад</h3>
+      <div class="keys">${k('Левый стик', 'идти · нажать — бежать, в прицеле — задержать дыхание')}${k('Правый стик', 'смотреть')}${pk(['aim'], 'прицел · бинокль к глазам')}${pk(['fire'], 'выстрел · трубить в манок')}
+      ${pk(['use'], 'след, трофей, егерь, вышка (держать) · прыжок')}${pk(['reload'], 'перезарядить')}${pk(['crouch'], 'красться')}${pk(['mark'], 'отметка для отряда')}${pk(['drive'], 'стук загонщика')}
+      ${pk(['wheel'], 'колесо выбора (держать)')}${pk(['rifle', 'bino', 'call'], 'карабин, бинокль, манок')}${pk(['bag'], 'рюкзак')}${pk(['journal'], 'журнал')}${pk(['map'], 'карта')}${pk(['menu'], 'привал')}</div>
+      <p>В меню крестовина водит рамку по кнопкам, ${glyphHtml('ok', 'pad', kind)} — выбрать, ${glyphHtml('back', 'pad', kind)} — назад, плечи — вкладки.</p>`;
+    const touch = `<h3>Телефон</h3>
+      <p>Играйте, положив телефон на бок. Слева — стик: где коснётесь, там он и встанет; отведите палец за край круга — побежите. Справа ведите пальцем по экрану — смотреть. У большого пальца: <b>огонь</b>, <b>прицел</b> (у бинокля — «Бинокль», в бинокль огонь становится «Отметить»), <b>зарядить</b>, <b>дыхание</b> (в прицеле), <b>красться</b>, <b>прыжок</b>, <b>метка</b>, у загонщика — <b>стук</b>. Снаряжение — касанием по поясу внизу, большая карта — по мини-карте, привал — кнопка ☰. Подсказка «Осмотреть след» или «Забрать трофей» сама стала кнопкой: коснитесь её или держите.</p>`;
+    const dev = g.input.touch.on ? 'touch' : g.input.device;
+    return dev === 'touch' ? touch + kb + pad : dev === 'pad' ? pad + kb + touch : kb + pad + touch;
+  }
   /** Карта долины: места, тропы, отряд, отметки. Щелчок по карте — отметка «сюда». */
   renderMap() {
     const g = this.g;
     const squad = g.roster().map((r) => `<div class="sq ${r.hp < 35 ? 'low' : ''}"><span class="av" style="color:${markColor(r.slot)}">${I.person}</span><span class="nm">${esc(r.name)}</span><span class="hp"><i style="width:${clamp(r.hp, 0, 100)}%"></i></span></div>`).join('');
-    this.frame(esc(LOC.name), `<div class="mapwrap"><div class="mapside">${squad}<div class="tnote" style="margin-top:.6em">Маралы — в пади на заре и под вечер, днём у брода и в лесу. С вышки долина как на ладони.</div></div><div class="bigmap" data-a="mapclick"><canvas id="bigmap" width="1160" height="1080"></canvas></div></div>`, {
-      foot: `<span class="mapkeys"><span><kbd>ЛКМ</kbd> Отметка «сюда»</span><span><kbd>Tab</kbd> Закрыть</span></span><span class="sp"></span>`
+    const note = LOC.id === 'taiga' ? 'Лоси — на ернике и у солонца на заре и в сумерках, днём лежат в ельнике. С лабаза солонец как на ладони.' : 'Маралы — в пади на заре и под вечер, днём у брода и в лесу. С вышки долина как на ладони.';
+    const dev = g.input.touch.on ? 'touch' : g.input.device;
+    const keys = dev === 'touch' ? '<span>Коснитесь карты — отметка «сюда»</span>' : dev === 'pad' ? `<span>${g.glyph('back')} Закрыть</span>` : '<span><kbd>ЛКМ</kbd> Отметка «сюда»</span><span><kbd>Tab</kbd> Закрыть</span>';
+    this.frame(esc(LOC.name), `<div class="mapwrap"><div class="mapside">${squad}<div class="tnote" style="margin-top:.6em">${note}</div></div><div class="bigmap" data-a="mapclick"><canvas id="bigmap" width="1160" height="1080"></canvas></div></div>`, {
+      foot: `<span class="mapkeys">${keys}</span><span class="sp"></span>`
     });
     this.drawBigMap();
   }
@@ -999,6 +1035,7 @@ export class UI {
       case 'loc': name(); g.goLoc(t.dataset.id); break;
       case 'open': name(); this.openPanel(t.dataset.p, { from: this.panel }); break;
       case 'close': this.closePanel(); break;
+      case 'chatopen': this.closePanel(); this.chat(true); break;
       case 'back': if (g.state === 'world' && this.popts && this.popts.from === 'pause') this.openPanel('pause'); else this.closePanel(); break;
       case 'leave': this.panel = null; g.leaveRoom(); break;
       case 'copy': g.copyLink(); break;

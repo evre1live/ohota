@@ -252,3 +252,29 @@ export const yieldNow = () =>
     c.port1.onmessage = () => ok();
     c.port2.postMessage(0);
   });
+
+/**
+ * Подъём ступени на ходу. Замер при загрузке мог застать видеокарту «спящей» (Apple M4 после загрузки секунды держит
+ * кадр втрое дороже), и тогда «среднее» осталось бы на весь заход: автоподбор на ходу ступени только снижает.
+ * Раз в несколько секунд игра меряет цену кадра с ожиданием видеокарты (work) и отдаёт её сюда. Если за RISE_N замеров
+ * подряд тяжёлые кадры (верхняя четверть) стоят меньше UP_MS нынешней ступени — пора пробовать ступень выше.
+ * Попытка на каждую ступень — одна за заход: не потянула (автоподбор вернул вниз) — больше не дёргаем.
+ */
+export const RISE_N = 12; // замеров подряд (по одному в 5 с — минута ровного хода)
+export const newRiser = () => ({ w: [], tried: {} });
+/** st — newRiser(); work — цена кадра, мс; tier — нынешняя ступень; top — потолок. Возвращает ступень выше или null. */
+export function riseStep(st, work, tier, top = 'high') {
+  const next = ORDER[ORDER.indexOf(tier) + 1];
+  if (!next || ORDER.indexOf(next) > ORDER.indexOf(top) || st.tried[tier] || !(work > 0)) {
+    st.w.length = 0;
+    return null;
+  }
+  st.w.push(work);
+  if (st.w.length > RISE_N) st.w.shift();
+  if (st.w.length < RISE_N) return null;
+  const s = [...st.w].sort((a, b) => a - b);
+  if (s[Math.floor(s.length * 0.75)] >= UP_MS[tier]) return null;
+  st.w.length = 0;
+  st.tried[tier] = true;
+  return next;
+}

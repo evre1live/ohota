@@ -3,6 +3,12 @@ import * as THREE from 'three';
 import { canWalk, blocksAt, standY, deckAt, groundH, SPAWN } from './terrain.js';
 import { clamp, damp } from './util.js';
 import { settings } from './profile.js';
+import { padKind } from './glyphs.js';
+
+// Кнопки геймпада в игре (стандартная раскладка): что они нажимают. A, RB и L3 — особые, см. poll().
+// B — присесть, X — зарядить, Y — стук загонщика, LB — отметка, View — карта, Menu — привал,
+// крестовина: вверх — карабин, вправо — бинокль, вниз — манок, влево — рюкзак; R3 — журнал.
+const PAD_GAME = { 7: 'Primary', 1: 'KeyC', 2: 'KeyR', 3: 'KeyH', 4: 'KeyQ', 8: 'Tab', 9: 'Escape', 11: 'KeyJ', 12: 'Digit1', 15: 'Digit2', 13: 'Digit3', 14: 'KeyI' };
 
 /** Единый ввод: что нажато и куда смотрим — независимо от устройства. */
 export class Input {
@@ -26,8 +32,14 @@ export class Input {
     this.onFree = () => {};
     this.enabled = false; // игра принимает управление (не открыто меню)
     this.touch = { on: false, mx: 0, mz: 0, primary: false, run: false, aim: false }; // run: стик отведён до упора
-    this.pad = { on: false, last: {}, run: false }; // run: бег включён нажатием на левый стик, пока идём
+    // run: бег включён нажатием на левый стик, пока идём; held — клавиши, которые геймпад держит нажатыми
+    // (A — «E» у следа и туши, RB — колесо, L3 в прицеле — дыхание); kind — 'xbox' или 'ps' (подписи кнопок)
+    this.pad = { on: false, last: [], run: false, kind: 'xbox', held: new Set(), use: false, navDir: '', navT: 0 };
     this.device = 'kb';
+    this.onPadKey = () => {}; // кнопка геймпада в игре — как нажатие клавиши: меню, карта, присесть, рюкзак
+    this.onPadNav = () => {}; // геймпад в меню: 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'menu' | 'map' | 'tabL' | 'tabR' | 'tabL2' | 'tabR2'
+    this.canUse = () => false; // есть ли рядом дело для A (след, туша, егерь, вышка); нет — A прыжок
+    this.aimNow = () => false; // целимся ли: тогда L3 задерживает дыхание, а не включает бег
     this.onLockChange = () => {};
     this.typing = () => false;
 
@@ -121,10 +133,11 @@ export class Input {
   hit(code) {
     return this.pressed.has(code);
   }
-  /** Опрос геймпада и сведение осей. Вызывать раз в кадр до чтения. */
-  poll() {
+  /** Опрос геймпада и сведение осей. Вызывать раз в кадр до чтения; dt — длительность кадра, с. */
+  poll(dt = 1 / 60) {
     const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
     this.pad.on = !!gp;
+    this.pad.held.clear();
     let mx = 0;
     let mz = 0;
     let steer = 0;
@@ -146,37 +159,75 @@ export class Input {
       mz += this.touch.mz;
       steer += this.touch.mx;
     }
-    if (gp && this.enabled) {
+    if (gp) {
+      const P = this.pad;
+      P.kind = padKind(gp.id);
       const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
       const ax = dz(gp.axes[0] || 0);
       const ay = dz(gp.axes[1] || 0);
-      mx += ax;
-      mz -= ay;
-      steer += ax;
-      this.lookDX += dz(gp.axes[2] || 0) * 14;
-      this.lookDY += dz(gp.axes[3] || 0) * 10;
-      const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
-      const map = { 7: 'Primary', 0: 'KeyE', 1: 'KeyC', 2: 'KeyR', 3: 'KeyX', 9: 'Escape', 10: 'PadRun', 4: 'KeyQ', 5: 'KeyG', 8: 'Tab', 12: 'Digit1', 15: 'Digit2', 13: 'Digit3' };
-      for (const i in map) {
-        const on = b(+i);
-        if (on && !this.pad.last[i]) {
-          this.pressed.add(map[i]);
-          this.device = 'pad';
-        }
-        this.pad.last[i] = on;
+      const now = [];
+      const edge = [];
+      for (let i = 0; i < 16; i++) {
+        now[i] = !!(gp.buttons[i] && gp.buttons[i].pressed);
+        edge[i] = now[i] && !P.last[i];
+        P.last[i] = now[i];
+        if (edge[i]) this.device = 'pad';
       }
-      if (b(7)) primary = true;
-      if (Math.abs(ax) + Math.abs(ay) > 0.3) this.device = 'pad';
-      // бег на геймпаде: нажать на левый стик — бежим, пока не остановимся
-      if (this.pressed.has('PadRun')) this.pad.run = !this.pad.run;
-      if (Math.abs(ax) + Math.abs(ay) < 0.2) this.pad.run = false;
+      if (Math.abs(ax) + Math.abs(ay) > 0.3 || Math.abs(dz(gp.axes[2] || 0)) + Math.abs(dz(gp.axes[3] || 0)) > 0.3) this.device = 'pad';
+      if (this.enabled) {
+        mx += ax;
+        mz -= ay;
+        steer += ax;
+        // Взгляд: кривая с квадратом — точнее у середины хода стика; и одинаково быстро при любой частоте кадров
+        // (раньше сдвиг шёл за кадр — на экране 120 Гц камера крутилась вдвое быстрее).
+        const k = Math.min(3, dt * 60);
+        const rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+        this.lookDX += rx * Math.abs(rx) * 16 * k;
+        this.lookDY += ry * Math.abs(ry) * 11 * k;
+        for (const i in PAD_GAME) {
+          if (!edge[i]) continue;
+          this.pressed.add(PAD_GAME[i]);
+          this.onPadKey(PAD_GAME[i]);
+        }
+        if (now[7]) primary = true;
+        // A: рядом след, туша, егерь или вышка — «E» (держать, пока нажата), иначе прыжок
+        if (edge[0]) P.use = this.canUse();
+        if (!now[0]) P.use = false;
+        if (P.use) {
+          P.held.add('KeyE');
+          if (edge[0]) this.pressed.add('KeyE');
+        } else if (edge[0]) this.pressed.add('Space');
+        if (now[5]) P.held.add('KeyG'); // RB держим — колесо снаряжения
+        // L3: в прицеле — задержать дыхание (пока нажат), иначе бег — до остановки
+        if (this.aimNow()) {
+          if (now[10]) P.held.add('ShiftLeft');
+        } else if (edge[10]) P.run = !P.run;
+        if (Math.abs(ax) + Math.abs(ay) < 0.2) P.run = false;
+      } else {
+        // Меню: крестовина и левый стик (с повтором, если держать), A — нажать, B — назад, плечи — вкладки
+        P.run = false;
+        const dir = now[12] ? 'up' : now[13] ? 'down' : now[14] ? 'left' : now[15] ? 'right'
+          : Math.abs(ay) > 0.55 && Math.abs(ay) >= Math.abs(ax) ? (ay < 0 ? 'up' : 'down') : Math.abs(ax) > 0.55 ? (ax < 0 ? 'left' : 'right') : '';
+        const t = performance.now();
+        if (!dir) P.navDir = '';
+        else if (dir !== P.navDir) {
+          P.navDir = dir;
+          P.navT = t + 380;
+          this.onPadNav(dir);
+        } else if (t >= P.navT) {
+          P.navT = t + 110;
+          this.onPadNav(dir);
+        }
+        const NAV = { 0: 'ok', 1: 'back', 9: 'menu', 8: 'map', 4: 'tabL', 5: 'tabR', 6: 'tabL2', 7: 'tabR2' };
+        for (const i in NAV) if (edge[i]) this.onPadNav(NAV[i]);
+      }
     }
     this.moveX = clamp(mx, -1, 1);
     this.moveZ = clamp(mz, -1, 1);
     this.steer = Math.abs(steer) > 0.35 ? Math.sign(steer) : 0;
     this.hold = this.enabled && primary;
     this.aim = this.enabled && (this.secondary || this.touch.aim || (gp && !!(gp.buttons[6] && gp.buttons[6].pressed)));
-    this.down = (code) => this.enabled && this.keys.has(code);
+    this.down = (code) => this.enabled && (this.keys.has(code) || this.pad.held.has(code));
     this.sprint = this.enabled && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || (this.touch.on && this.touch.run) || (this.pad.on && this.pad.run));
   }
   endFrame() {

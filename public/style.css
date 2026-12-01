@@ -256,6 +256,7 @@ input.tx.code{text-transform:uppercase;text-align:center;letter-spacing:.3em;wid
 .tcol .row{display:flex;gap:.6em;align-items:center}
 .tcol .row>.btn,.tcol .row>input{flex:1}
 .tcol .lbl{font:500 1.15em var(--disp);letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin-bottom:-.5em}
+.tg{display:flex;flex-direction:column;gap:1.05em}
 .heroes{display:flex;gap:.45em;flex-wrap:wrap}
 .locs{display:grid;grid-template-columns:1fr 1fr;gap:.5em}
 .locb{position:relative;min-height:5.6em;padding:.55em .65em;border-radius:.7em;border:.14em solid var(--edge);background:#1c2a24 center/cover no-repeat;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:.15em;cursor:pointer;transition:transform .1s,border-color .1s,filter .15s;filter:saturate(.75) brightness(.86);font:inherit}
@@ -337,6 +338,7 @@ input.tx.code{text-transform:uppercase;text-align:center;letter-spacing:.3em;wid
 .seg button.on{background:var(--olive);color:var(--cream)}
 .keys{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:.55em 1em;align-items:center;font:400 1.14em/1.3 var(--body)}
 .keys kbd{justify-self:end}
+.keys .pk{justify-self:end;display:inline-flex;gap:.25em}
 .help h3{margin:1em 0 .5em;font:700 1.55em var(--disp);letter-spacing:.08em;text-transform:uppercase;color:var(--lime)}
 .help h3:first-child{margin-top:0}
 .help p,.help li{font:400 1.16em/1.5 var(--body);color:var(--cream)}
@@ -364,17 +366,85 @@ input.tx.code{text-transform:uppercase;text-align:center;letter-spacing:.3em;wid
 .mapkeys span{display:inline-flex;gap:.4em;align-items:center}
 
 /* ───── сенсорное управление ───── */
-#touch>*{position:absolute;pointer-events:auto}
-#stick{left:3em;bottom:3em;width:11em;height:11em;border-radius:50%;background:rgba(16,44,37,.42);border:.14em solid var(--edge)}
-#stick i{position:absolute;left:50%;top:50%;width:4.4em;height:4.4em;margin:-2.2em;border-radius:50%;background:rgba(243,236,207,.6)}
-#tFire{right:3em;bottom:5em;width:8em;height:8em;border-radius:50%;border:.2em solid var(--cream);background:rgba(255,138,42,.5)}
-.pill{padding:.6em 1.1em;border-radius:1.4em;border:.12em solid var(--edge);background:var(--pn);color:var(--cream);font:600 1.15em var(--disp)}
-#tAim{right:12.5em;bottom:4em}#tUse{right:12.5em;bottom:9em}#tTool{right:3em;bottom:14.5em}#tCrouch{right:12.5em;bottom:14.5em}#tPing{right:21em;bottom:4em}
-#tMenu{right:1.2em;top:15.5em;width:3em;height:3em;border-radius:50%;border:.12em solid var(--edge);background:var(--pn);color:var(--cream);font-size:1.3em}
-.pill.ye{background:var(--olive);border-color:var(--lime2)}
-body.touch .hud-br{bottom:20em}
+/* На телефоне надписи крупнее (--u сильнее зависит от высоты экрана), а кнопки — в своей мере --t: под большой палец */
+body.touch{--u:clamp(8px,calc(1.05dvh + .5vw),13px);--t:clamp(8.6px,2.35dvh,12.5px)}
+#touch{position:absolute;inset:0;font-size:var(--t,10px);pointer-events:none}
+body.touch:not(.playing) #touch{display:none}
+#touch>*{position:absolute;pointer-events:auto;touch-action:none}
+#touch>button{font-size:inherit;font-family:inherit}
+#touch>.hidden{display:none}
+#tZone{left:0;bottom:0;width:38%;height:68%}
+#stick{left:3.4em;bottom:3.4em;width:12.5em;height:12.5em;border-radius:50%;background:rgba(16,44,37,.32);border:.14em solid var(--edge2);pointer-events:none;opacity:.7;transition:opacity .2s,background .2s}
+#stick.on{background:rgba(16,44,37,.5);border-color:var(--edge);opacity:1;transition:none}
+#stick.run{border-color:var(--lime)}
+#stick i{position:absolute;left:50%;top:50%;width:5em;height:5em;margin:-2.5em;border-radius:50%;background:rgba(243,236,207,.55);box-shadow:0 .2em .6em rgba(0,0,0,.3)}
+#stick.on i{background:rgba(243,236,207,.8)}
+#tFire{right:2.6em;bottom:3em;width:8.8em;height:8.8em;border-radius:50%;border:.22em solid rgba(243,236,207,.9);background:radial-gradient(circle at 50% 36%,rgba(255,160,72,.82),rgba(212,94,18,.82));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2em;padding:0;box-shadow:0 .4em 1.2em rgba(0,0,0,.35)}
+#tFire.alt{background:radial-gradient(circle at 50% 36%,rgba(66,126,100,.9),rgba(22,57,47,.92))}
+#tFire .ti{width:3.3em;height:3.3em}
+#tFire b{font:600 1.05em/1 var(--disp);letter-spacing:.06em;text-transform:uppercase}
+#tFire:active,.tb:active{transform:scale(.94)}
+.tb{width:5em;height:5em;border-radius:50%;border:.14em solid var(--edge);background:rgba(16,44,37,.8);color:var(--cream);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.08em;padding:0;box-shadow:0 .3em .8em rgba(0,0,0,.28)}
+.tb .ti{width:2.15em;height:2.15em}
+.tb b{font:600 .78em/1 var(--disp);letter-spacing:.03em;text-transform:uppercase;opacity:.92;white-space:nowrap}
+.tb.lg{width:6.2em;height:6.2em}
+.tb.lg .ti{width:2.7em;height:2.7em}
+.tb.on{background:var(--olive);border-color:var(--lime2)}
+.ti{display:block}
+.ti svg{width:100%;height:100%;display:block}
+#tAim{right:12.3em;bottom:2.3em}
+#tReload,#tBreath{right:11.5em;bottom:9.4em}
+#tBreath{background:rgba(58,40,14,.86);border-color:var(--or)}
+#tCrouch{right:4.5em;bottom:12.7em}
+#tJump{right:4.5em;bottom:18.3em}
+#tPing{right:18.8em;bottom:2.5em}
+#tDrive{right:17.6em;bottom:8.8em;border-color:var(--or)}
+#tMenu{right:calc(var(--u)*15.9);top:calc(var(--u)*1.5);width:4.4em;height:4.4em;border-radius:50%;border:.12em solid var(--edge);background:var(--pn);color:var(--cream);padding:1.05em}
+#tMenu svg{width:100%;height:100%;display:block}
+/* Экран охоты на телефоне: внизу слева — стик, справа — кнопки. Пояс — посередине внизу (касание — взять в руки),
+   кошелёк и рюкзак — под мини-картой, здоровье — в списке отряда. Подсказка действия — сама кнопка; мини-карта
+   открывает большую. */
 body.touch #hints{display:none}
+body.touch .hud-br{right:auto;left:50%;transform:translateX(-50%);bottom:.6em}
+body.touch #hotbar{pointer-events:auto;gap:.5em}
+body.touch .slot{width:6.4em;height:3.4em}
+body.touch .slot .si{width:4.4em;height:2.5em}
+body.touch #health{display:none}
+body.touch .hud-bl{left:auto;bottom:auto;right:1.7em;top:17.2em;align-items:flex-end}
+body.touch #purse>span{font-size:1.15em}
+body.touch #prompt{pointer-events:auto;top:auto;bottom:6.6em;font-size:2.1em;padding:.5em 1.4em .5em .6em}
+#prompt .tap{position:relative;width:1.1em;height:1.1em;color:var(--lime);display:block}
+#prompt .tap svg{width:100%;height:100%;display:block}
+body.touch .mapbox{pointer-events:auto;cursor:pointer}
+body.touch .hud-tl{max-width:25em}
+body.touch #goal .gt{font-size:1.5em}
+body.touch #goal .gs{max-width:19em}
+body.touch #feed div{max-width:22em}
+/* Подписи кнопок геймпада: лицевые — кружки в цветах Xbox (A B X Y) или значки PlayStation (✕ ○ □ △) */
+kbd.gp{min-width:1.7em;padding:0 .2em;border-radius:50%;color:#fff;font-weight:700}
+kbd.ga{background:#3d9e38}kbd.gb{background:#d0392e}kbd.gx{background:#2f6ed1}kbd.gy{background:#dba614;color:#2a2000}
+kbd.pcross,kbd.pcircle,kbd.psquare,kbd.ptri{background:#1d2633;font-size:.95em}
+kbd.pcross{color:#8fb3ff}kbd.pcircle{color:#ff7a86}kbd.psquare{color:#f191dd}kbd.ptri{color:#4fd1b6}
+kbd.gtrig,kbd.gsh,kbd.gsys,kbd.gdp{border-radius:.45em;background:#22302b;color:var(--cream);border:.1em solid var(--edge);padding:0 .45em;font-size:.8em;height:2em}
+kbd.gtrig{border-radius:.3em .3em .75em .75em}
+/* рамка выбора, когда меню водят геймпадом */
+.padf{outline:.2em solid var(--lime2)!important;outline-offset:.22em;box-shadow:0 0 1.2em rgba(200,255,90,.45)!important}
 #rotate{display:none;position:fixed;inset:0;z-index:60;background:#0b1512;flex-direction:column;align-items:center;justify-content:center;gap:.8em;font:600 1.6em var(--disp);color:var(--cream);text-align:center}
 #rotate span{font:400 .7em var(--body);color:var(--mut)}
 @media (orientation:portrait) and (pointer:coarse){#rotate{display:flex}}
 @media (max-aspect-ratio:13/10){.cols{grid-template-columns:1fr}.det{position:static}.title{padding:2em 1.6em}.logo{font-size:6em}}
+/* Главный экран на низком экране (телефон на боку): две колонки — имя и герои слева, место и кнопки справа */
+@media (max-height:540px) and (min-aspect-ratio:13/10){
+  .title{padding:1.1em 2.4em 1em;justify-content:flex-start;gap:.9em;overflow-y:auto;touch-action:pan-y}
+  .logo{font-size:4.2em}
+  .tcol{flex-direction:row;align-items:flex-start;gap:2.6em;width:auto;max-width:none}
+  .tg{gap:.75em;width:27em}
+  .tcol .lbl{margin-bottom:-.35em}
+  .hero{width:3.4em;height:3.4em}
+  .locb{min-height:4.4em}
+  .title .btn{min-height:2.55em}
+  .title .btn.sm{min-height:2.1em}
+  .tstat{font-size:1.05em}
+  .tcol .row .btn{white-space:nowrap;font-size:1.3em}
+}
+

@@ -29,7 +29,25 @@ import { landOf } from '../shared/lands.js';
 import { ITEMS, ANIMALS, ANIMAL_BY_ID, clockHours, fmtCoins } from '../shared/data.js';
 import { levelInfo, marketState, weatherAt, WEATHER, newProfile, exportSave, importSave, buy as buyItem, equip as equipItem, sell as sellBag, chainEvent, chainStep, setChainLoc, questEvent, syncQuests, questDay, questText, ammoRelief, hashStr, ROLES } from '../shared/logic.js';
 import { $, esc, clamp, damp, isTouch } from './util.js';
-import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, TARGET_MS, UP_WORK_MS, FIT_MS, yieldNow } from './perf.js';
+import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, newRiser, riseStep, TARGET_MS, UP_WORK_MS, UP_MS, FIT_MS, yieldNow } from './perf.js';
+import { PadNav } from './padnav.js';
+import { glyphHtml } from './glyphs.js';
+
+// Значки кнопок на сенсорном экране (линии, 24×24)
+const tic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const TOUCH_IC = {
+  fire: tic('<path d="M9.500 20.500v-9c0-3 1-5.800 2.500-7.800 1.500 2 2.500 4.800 2.500 7.800v9z"/><path d="M8 20.500h8M9.500 13h5"/>'),
+  aim: tic('<circle cx="12" cy="12" r="7"/><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5"/><circle cx="12" cy="12" r=".9" fill="currentColor"/>'),
+  bino: tic('<circle cx="7" cy="15.500" r="3.800"/><circle cx="17" cy="15.500" r="3.800"/><path d="M4 13.500 6.500 5h3.200l.8 7.500M20 13.500 17.500 5h-3.200l-.8 7.500M10.500 14h3"/>'),
+  pin: tic('<path d="M12 21s-6.200-6.300-6.200-11a6.200 6.200 0 1 1 12.400 0c0 4.700-6.200 11-6.200 11z"/><circle cx="12" cy="10" r="2.200"/>'),
+  horn: tic('<path d="M3.500 10.500v3l4 1.200L20 20V4L7.500 9.300z"/><path d="M7.500 9.300v5.400"/>'),
+  reload: tic('<path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300"/><path d="M19.800 3.800v5h-5"/>'),
+  breath: tic('<path d="M3 9h10.500a2.800 2.800 0 1 0-2.800-2.800"/><path d="M3 15h13.500a2.800 2.800 0 1 1-2.800 2.800"/><path d="M3 12h7"/>'),
+  crouch: tic('<circle cx="11" cy="4.800" r="2.100"/><path d="M11 7.500 9.300 13.500h5.200l1.500 6.500"/><path d="M9.300 13.500 6.500 20M11 8.800l4.200 2.200"/>'),
+  stand: tic('<circle cx="12" cy="4.300" r="2.100"/><path d="M12 7v7.500M12 14.500 9.200 21M12 14.500l2.800 6.500M8 10.200h8"/>'),
+  jump: tic('<path d="M12 18V5M6.500 10.500 12 5l5.500 5.500M5 21h14"/>'),
+  drive: tic('<path d="M4 9.200v5.600h3l5 4.200V5L7 9.200z"/><path d="M16 9.300a3.800 3.800 0 0 1 0 5.400M18.700 6.700a7.600 7.600 0 0 1 0 10.600"/>')
+};
 import { surfaceU } from './surface.js';
 import { initCache, wakeServer } from './offline.js';
 import { itemIcon, animalIcon, modelShot } from './icons.js';
@@ -209,6 +227,18 @@ class Game {
       onChange: (k) => this.voiceChanged(k), onError: (m) => this.ui.toast(m, 'bad', 5000), getVolume: (vid) => this.voiceVolume(vid)
     });
     this.input.typing = () => this.ui.chatOpen || (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName));
+    // Геймпад: кнопки в игре нажимают то же, что клавиши (привал, карта, присесть, рюкзак, журнал); в меню и на
+    // главном экране крестовина водит рамку по кнопкам (padnav.js). Мышь шевельнулась — рамка прячется.
+    this.nav = new PadNav();
+    this.input.onPadKey = (code) => this.onKey({ code, repeat: false, pad: true, preventDefault() {} });
+    this.input.onPadNav = (a) => this.padNav(a);
+    this.input.canUse = () => this.state === 'world' && !!this.hunt.eWhat;
+    this.input.aimNow = () => !!this.hunt.aiming;
+    addEventListener('mousemove', (e) => {
+      if (this.input.device === 'pad' && (Math.abs(e.movementX) + Math.abs(e.movementY) > 2 || !this.input.locked)) this.input.device = 'kb';
+    }, { passive: true });
+    // подъём ступени качества на ходу (perf.js, riseStep): замеры цены кадра раз в 5 с
+    this.riser = newRiser();
     this.input.onFree = () => this.ui.toast('Мышь захватить не удалось — смотрите движением мыши: у краёв экрана камера доворачивается', '', 6500);
     this.input.onLockChange = (locked) => {
       // Esc в игре — привал. Но если захват мыши сорвался сразу после закрытия меню, паузу не навязываем
@@ -542,8 +572,27 @@ class Game {
     this.recAt = performance.now();
     syncRecords(this.profile);
   }
+  /** Экран телефона не гаснет, пока идёт охота (в бинокль можно смотреть минутами, не касаясь экрана). */
+  wake(on) {
+    this.wakeOn = on;
+    if (!this.input.touch.on || !navigator.wakeLock) return;
+    if (!on) {
+      if (this.wakeL) this.wakeL.release().catch(() => {});
+      this.wakeL = null;
+      return;
+    }
+    if (this.wakeL || document.hidden) return;
+    navigator.wakeLock.request('screen').then((l) => {
+      this.wakeL = l;
+      l.addEventListener('release', () => {
+        if (this.wakeL === l) this.wakeL = null;
+      });
+      if (!this.wakeOn) this.wake(false);
+    }, () => {});
+  }
   enterWorld() {
     this.audio.start();
+    this.wake(true);
     this.records(true);
     this.ui.dip(); // главный экран стоит в золотом часе, долина — в своём: смену света прячем
     this.state = 'world';
@@ -595,6 +644,7 @@ class Game {
   }
   backToTitle(err) {
     this.state = 'title';
+    this.wake(false);
     this.hunt.stop();
     this.vm.setVisible(false);
     this.input.enabled = false;
@@ -984,79 +1034,134 @@ class Game {
     else if (e.code === 'Escape') ui.openPanel('pause');
     else if (e.code === 'KeyC') this.player.crouch = this.player.perch ? false : !this.player.crouch;
   }
+  /** Подписи кнопок под устройство: клавиатура или геймпад (Xbox, PlayStation). На телефоне подсказок нет — там кнопки. */
+  glyph(action) {
+    const i = this.input;
+    return glyphHtml(action, i.device === 'pad' ? 'pad' : 'kb', i.pad.kind);
+  }
   hints() {
     if (settings.hints === false) return '';
     const h = this.hunt;
-    const k = (key, text) => `<span><kbd>${key}</kbd>${text}</span>`;
+    const k = (action, text) => `<span>${this.glyph(action)}${text}</span>`;
     const out = [];
     if (h.tool === 'rifle') {
-      out.push(k('ПКМ', 'прицел'), k('ЛКМ', 'выстрел'));
-      if (h.aiming) out.push(k('Shift', 'дыхание'));
-      else out.push(k('R', 'зарядить'));
+      out.push(k('aim', 'прицел'), k('fire', 'выстрел'));
+      if (h.aiming) out.push(k('breath', 'дыхание'));
+      else out.push(k('reload', 'зарядить'));
     } else if (h.tool === 'bino') {
-      out.push(k('ПКМ', 'смотреть'));
-      if (h.overlay.bino) out.push(k('Q', 'отметить зверя'));
-    } else out.push(k('ЛКМ', 'трубить'));
-    if (!h.aiming && !h.overlay.bino) out.push(k('C', this.player.crouch ? 'встать' : 'красться'), k('Q', 'отметка'), k('G', 'снаряжение'), k('Tab', 'карта'));
+      out.push(k('aim', 'смотреть'));
+      if (h.overlay.bino) out.push(k('mark', 'отметить зверя'));
+    } else out.push(k('fire', 'трубить'));
+    if (!h.aiming && !h.overlay.bino) out.push(k('crouch', this.player.crouch ? 'встать' : 'красться'), k('mark', 'отметка'), k('wheel', 'снаряжение'), k('map', 'карта'));
     // загонщику — главное его дело
-    if (!this.solo && this.profile.role === 'drive' && !h.aiming) out.unshift(k('H', 'гнать зверя'));
+    if (!this.solo && this.profile.role === 'drive' && !h.aiming) out.unshift(k('drive', 'гнать зверя'));
     return out.join('');
   }
+  /** Геймпад в меню (Input.onPadNav): рамка по кнопкам, A — нажать, B и Menu — назад, View — закрыть карту, плечи — вкладки. */
+  padNav(a) {
+    const N = this.nav;
+    N.show(true);
+    if (a === 'up' || a === 'down' || a === 'left' || a === 'right') return N.move(a);
+    if (a === 'ok') return N.ok();
+    if (a === 'tabL' || a === 'tabR') return N.tab(a === 'tabR' ? 1 : -1);
+    if (a === 'tabL2' || a === 'tabR2') return N.tab(a === 'tabR2' ? 1 : -1, true);
+    const key = (code) => this.onKey({ code, repeat: false, pad: true, preventDefault() {} });
+    if (a === 'back' || a === 'menu') {
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
+      if (this.ui.panel || this.ui.chatOpen) key('Escape');
+    } else if (a === 'map' && this.ui.panel === 'map') key('Tab');
+  }
+  /**
+   * Сенсорное управление. Слева — плавающий стик: где коснулись, там и встал; до упора — бег. Справа — взгляд
+   * (вести пальцем по экрану) и кнопки у большого пальца: огонь, прицел или бинокль, зарядить, дыхание (в прицеле),
+   * присесть, прыжок, метка, стук (загонщику). Снаряжение — касанием по поясу, карта — по мини-карте; подсказка
+   * действия («Осмотреть след», «Забрать трофей») сама стала кнопкой: коснуться или держать.
+   */
   bindTouch() {
     const t = this.input.touch;
+    const I = this.input;
     $('#touch').classList.remove('hidden');
+    for (const [id, ic] of [['#tReload', 'reload'], ['#tBreath', 'breath'], ['#tJump', 'jump'], ['#tPing', 'pin'], ['#tDrive', 'drive']]) $(id).firstElementChild.innerHTML = TOUCH_IC[ic];
     const stick = $('#stick');
     const knob = stick.firstElementChild;
-    let sid = null, lid = null, lx = 0, ly = 0;
+    let sid = null, lid = null, lx = 0, ly = 0, cx = 0, cy = 0;
     const press = (el, down, up = () => {}) => {
       el.addEventListener('touchstart', (e) => {
         e.preventDefault();
+        e.stopPropagation();
         this.audio.start();
-        down();
+        I.device = 'touch';
+        down(e);
       }, { passive: false });
-      el.addEventListener('touchend', (e) => {
+      const end = (e) => {
         e.preventDefault();
-        up();
-      }, { passive: false });
+        up(e);
+      };
+      el.addEventListener('touchend', end, { passive: false });
+      el.addEventListener('touchcancel', end, { passive: false });
     };
-    stick.addEventListener('touchstart', (e) => {
+    const stickAt = (tc) => {
+      const R = stick.offsetWidth / 2;
+      let dx = (tc.clientX - cx) / (R * 0.82);
+      let dy = (tc.clientY - cy) / (R * 0.82);
+      const m = Math.hypot(dx, dy);
+      if (m > 1) {
+        dx /= m;
+        dy /= m;
+      }
+      t.mx = dx;
+      t.mz = -dy;
+      t.run = m > 1.08; // палец ушёл за край круга — бег
+      stick.classList.toggle('run', t.run);
+      knob.style.transform = `translate(${(dx * 82).toFixed(1)}%,${(dy * 82).toFixed(1)}%)`;
+    };
+    const stickOff = () => {
+      sid = null;
+      t.mx = t.mz = 0;
+      t.run = false;
+      knob.style.transform = '';
+      stick.classList.remove('on', 'run');
+      stick.style.left = stick.style.top = '';
+    };
+    // плавающий стик: основание встаёт под палец (целиком на экране)
+    const zone = $('#tZone');
+    zone.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      sid = e.changedTouches[0].identifier;
+      this.audio.start();
+      I.device = 'touch';
+      if (sid != null) return;
+      const tc = e.changedTouches[0];
+      sid = tc.identifier;
+      const R = stick.offsetWidth / 2;
+      cx = clamp(tc.clientX, R + 8, innerWidth * 0.42);
+      cy = clamp(tc.clientY, R + 8, innerHeight - R - 8);
+      stick.style.left = `${cx - R}px`;
+      stick.style.top = `${cy - R}px`;
+      stick.classList.add('on');
+      stickAt(tc);
     }, { passive: false });
     addEventListener('touchmove', (e) => {
       for (const tc of e.changedTouches) {
-        if (tc.identifier === sid) {
-          const r = stick.getBoundingClientRect();
-          let dx = (tc.clientX - r.left - r.width / 2) / (r.width / 2);
-          let dy = (tc.clientY - r.top - r.height / 2) / (r.height / 2);
-          const m = Math.hypot(dx, dy);
-          if (m > 1) {
-            dx /= m;
-            dy /= m;
-          }
-          t.mx = dx;
-          t.mz = -dy;
-          t.run = m > 0.96;
-          knob.style.transform = `translate(${dx * 36}%,${dy * 36}%)`;
-        } else if (tc.identifier === lid) {
-          this.input.lookDX += (tc.clientX - lx) * 2.2;
-          this.input.lookDY += (tc.clientY - ly) * 2.2;
+        if (tc.identifier === sid) stickAt(tc);
+        else if (tc.identifier === lid) {
+          I.lookDX += (tc.clientX - lx) * 2.2;
+          I.lookDY += (tc.clientY - ly) * 2.2;
           lx = tc.clientX;
           ly = tc.clientY;
         }
       }
     }, { passive: true });
-    addEventListener('touchend', (e) => {
+    const lift = (e) => {
       for (const tc of e.changedTouches) {
-        if (tc.identifier === sid) {
-          sid = null;
-          t.mx = t.mz = 0;
-          t.run = false;
-          knob.style.transform = '';
-        } else if (tc.identifier === lid) lid = null;
+        if (tc.identifier === sid) stickOff();
+        else if (tc.identifier === lid) lid = null;
       }
-    }, { passive: true });
+    };
+    addEventListener('touchend', lift, { passive: true });
+    addEventListener('touchcancel', lift, { passive: true });
+    // взгляд: палец на свободном месте экрана
     this.canvas.addEventListener('touchstart', (e) => {
+      I.device = 'touch';
       const tc = e.changedTouches[0];
       if (lid == null) {
         lid = tc.identifier;
@@ -1064,16 +1169,83 @@ class Game {
         ly = tc.clientY;
       }
     }, { passive: true });
+    // огонь: у карабина — выстрел, у бинокля — поднять к глазам, а в бинокль — отметить зверя; у манка — трубить
     press($('#tFire'), () => {
+      const h = this.hunt;
+      if (h.tool === 'bino') {
+        if (h.overlay.bino) I.pressed.add('KeyQ');
+        else t.aim = true;
+        return;
+      }
       t.primary = true;
-      this.input.pressed.add('Primary');
+      I.pressed.add('Primary');
     }, () => (t.primary = false));
     press($('#tAim'), () => (t.aim = !t.aim));
-    press($('#tUse'), () => this.input.keys.add('KeyE'), () => this.input.keys.delete('KeyE'));
-    press($('#tTool'), () => this.input.pressed.add(['Digit2', 'Digit3', 'Digit1'][['rifle', 'bino', 'call'].indexOf(this.hunt.tool)]));
-    press($('#tCrouch'), () => (this.player.crouch = !this.player.crouch));
-    press($('#tPing'), () => this.input.pressed.add('KeyQ'));
+    press($('#tReload'), () => I.pressed.add('KeyR'));
+    press($('#tBreath'), () => I.keys.add('ShiftLeft'), () => I.keys.delete('ShiftLeft'));
+    press($('#tCrouch'), () => (this.player.crouch = this.player.perch ? false : !this.player.crouch));
+    press($('#tJump'), () => I.pressed.add('Space'));
+    press($('#tPing'), () => I.pressed.add('KeyQ'));
+    press($('#tDrive'), () => I.pressed.add('KeyH'));
     press($('#tMenu'), () => (this.ui.panel ? this.ui.closePanel() : this.state === 'world' && this.ui.openPanel('pause')));
+    // подсказка действия — кнопка: коснуться (егерь, вышка) или держать (след, трофей)
+    press($('#prompt'), () => {
+      I.keys.add('KeyE');
+      I.pressed.add('KeyE');
+    }, () => I.keys.delete('KeyE'));
+    // пояс: касание по ячейке — взять в руки
+    press($('#hotbar'), (e) => {
+      const slot = e.target.closest('.slot');
+      const n = slot ? [...slot.parentElement.children].indexOf(slot) : -1;
+      if (n >= 0) I.pressed.add('Digit' + (n + 1));
+    });
+    // мини-карта — большая карта
+    $('.mapbox').addEventListener('click', () => {
+      if (this.state === 'world' && !this.ui.panel) this.ui.openPanel('map');
+    });
+  }
+  /** Кнопки на экране под то, что в руках и что делаем (раз в кадр, перерисовка — только при перемене). */
+  touchFrame() {
+    const t = this.input.touch;
+    const h = this.hunt;
+    const playing = this.state === 'world' && !this.ui.panel && !this.ui.chatOpen;
+    if (playing !== this.tPlaying) {
+      this.tPlaying = playing;
+      document.body.classList.toggle('playing', playing);
+      if (!playing) {
+        // меню открылось посреди касания — ничего не «залипает»
+        t.primary = false;
+        this.input.keys.delete('KeyE');
+        this.input.keys.delete('ShiftLeft');
+      }
+    }
+    if (!playing) return;
+    if (h.tool !== this.tTool) {
+      this.tTool = h.tool;
+      t.aim = false;
+    }
+    const drive = !this.solo && this.profile.role === 'drive';
+    const bino = h.tool === 'bino' && !!h.overlay.bino;
+    const key = `${h.tool}|${t.aim ? 1 : 0}|${h.aiming ? 1 : 0}|${bino ? 1 : 0}|${this.player.crouch ? 1 : 0}|${drive ? 1 : 0}`;
+    if (key === this.tKey) return;
+    this.tKey = key;
+    const ic = TOUCH_IC;
+    const btn = (id, icon, text) => ($(id).innerHTML = `<span class="ti">${icon}</span><b>${text}</b>`);
+    if (h.tool === 'rifle') btn('#tFire', ic.fire, 'Огонь');
+    else if (h.tool === 'bino') btn('#tFire', bino ? ic.pin : ic.bino, bino ? 'Отметить' : 'Смотреть');
+    else btn('#tFire', ic.horn, 'Трубить');
+    $('#tFire').classList.toggle('alt', h.tool !== 'rifle');
+    const aim = $('#tAim');
+    aim.classList.toggle('hidden', h.tool === 'call');
+    aim.classList.toggle('on', !!t.aim);
+    btn('#tAim', h.tool === 'bino' ? ic.bino : ic.aim, h.tool === 'bino' ? (t.aim ? 'Опустить' : 'Бинокль') : t.aim ? 'Опустить' : 'Прицел');
+    $('#tReload').classList.toggle('hidden', h.tool !== 'rifle' || h.aiming);
+    $('#tBreath').classList.toggle('hidden', !h.aiming);
+    $('#tCrouch').classList.toggle('on', this.player.crouch);
+    btn('#tCrouch', this.player.crouch ? ic.stand : ic.crouch, this.player.crouch ? 'Встать' : 'Красться');
+    $('#tDrive').classList.toggle('hidden', !drive);
+    $('#tPing').classList.toggle('hidden', h.aiming || bino);
+    $('#tJump').classList.toggle('hidden', h.aiming || bino);
   }
 
   // ───── кадр ─────
@@ -1096,7 +1268,12 @@ class Game {
       this.camera.updateProjectionMatrix();
     }
     const i = this.input;
-    i.poll();
+    i.poll(dt / (this.timeScale || 1));
+    // рамка геймпада — в меню и на главном экране, пока играют геймпадом
+    const navOn = i.device === 'pad' && !i.enabled;
+    this.nav.show(navOn);
+    if (navOn && !(this.nav.cur && this.nav.cur.isConnected)) this.nav.restore();
+    if (i.touch.on) this.touchFrame();
     this.frameNo++;
     const pnow = performance.now() / 1000;
     const T = this.nowSec();
@@ -1331,6 +1508,30 @@ class Game {
           // не до конца: встроенный браузер Claude так рисует 16 кадров в секунду при цене кадра 10 мс). Упрощать
           // картинку тут бесполезно: 01.12.2026 автоподбор так увёл Apple M4 с «высокого» на «среднее» за полминуты.
           else this.tuner.hold = 20;
+        }
+      }
+      // Замер для подъёма ступени: раз в 5 с ровного хода — три кадра с ожиданием видеокарты (как проверка перед
+      // шагом вниз). Пока целимся или смотрим в бинокль, ступень не меняем — замер пропускаем.
+      if (this.probe) {
+        const gl = this.gfx.renderer.getContext();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, (this.px1 = this.px1 || new Uint8Array(4)));
+        this.probe.work = Math.max(this.probe.work, performance.now() - frameT0);
+        if (++this.probe.n >= 3) {
+          const w = this.probe.work;
+          this.probe = null;
+          const busy = this.state === 'world' && (this.hunt.aiming || !!this.hunt.overlay.bino);
+          const next = !busy && !this.tierBusy && !this.tunePlan && !document.hidden ? riseStep(this.riser, w, this.gfx.quality, this.topTier()) : null;
+          if (next) this.tierUp(next);
+          // запаса нет и близко — следующий замер не через 5 с, а через полминуты: ожидание видеокарты само стоит
+          // кадру пары миллисекунд, и на машине без запаса частые замеры давали бы лишние долгие кадры
+          else if (w > (UP_MS[this.gfx.quality] || 0) * 1.4) this.probeT = -25000;
+        }
+      } else if (this.auto && !this.params.get('q') && !this.noRender && !this.tunePlan && !this.booting && this.gfx.quality !== this.topTier() && !this.riser.tried[this.gfx.quality]) {
+        // замеры — только пока есть куда подниматься: на верхней ступени (и после неудачной попытки) их нет вовсе
+        this.probeT = (this.probeT || 0) + Math.min(rawMs, 100);
+        if (this.probeT > 5000 && this.tuner.hold === 0 && this.tuner.bad === 0) {
+          this.probeT = 0;
+          this.probe = { n: 0, work: 0 };
         }
       }
       this.tune(rawMs);
@@ -1587,7 +1788,7 @@ class Game {
     const g = this.gfx;
     const gpu = this.perf.gpu;
     const saved = !force && settings.autoQ && settings.autoQ.v === CALIB_V && settings.autoQ.gpu === gpu && QUALITIES.includes(settings.autoQ.tier) ? settings.autoQ : null;
-    const top = isSoftware(gpu) ? 'low' : isTouch() ? 'medium' : 'high';
+    const top = this.topTier();
     const refl = this.params.get('refl') === '0' ? 0 : 2;
     g.setSharp(false);
     g.setScale(1);
@@ -1624,6 +1825,27 @@ class Game {
     this.tuner = this.freshTuner();
     saveSettings();
     return (this.calib = { ...settings.autoQ, from: 'measured', log: res.log });
+  }
+  /** Выше какой ступени автоподбор не поднимается: программная отрисовка — «низкое», телефон — «среднее». */
+  topTier() {
+    return isSoftware(this.perf.gpu) ? 'low' : isTouch() ? 'medium' : 'high';
+  }
+  /**
+   * Ступень выше на ходу (riseStep решил, что запас большой). Шейдеры собираются заранее, картинка меняется разом;
+   * разрешение — с 85 %, дальше его поднимет автоподбор. Не потянет — автоподбор вернёт ступень вниз, и больше
+   * в этот заход подъёма не будет.
+   */
+  tierUp(next) {
+    const g = this.gfx;
+    this.switchTier(next, () => {
+      if (!this.auto || this.params.get('q')) return;
+      g.setScale(0.85);
+      if (next === 'high') g.setRefl(1);
+      this.tuner = newTuner();
+      if (settings.autoQ) settings.autoQ.top = 1;
+      this.saveAuto();
+      this.riseLog = (this.riseLog || []).concat(next);
+    });
   }
   /** Автоподбор с чистого листа. На «авто» потолок разрешения — из замера при загрузке; выбрал качество сам — потолка нет. */
   freshTuner() {
