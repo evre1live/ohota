@@ -48,12 +48,16 @@ export class Board {
     this.group = g;
     this.pics = new Map(); // вид → загруженная картинка значка
     this.last = null;
+    // значки рисует второй холст на той же видеокарте: пока идёт загрузка и подбор качества, их не трогаем —
+    // иначе замер кадров при подборе вдвое завышен (так и было: «высокое» 34 мс вместо 15, ушли на «среднее»)
+    this.iconsOk = false;
   }
   /** Значки зверей рисуются не сразу: дорисовался — щит перерисовывается (зовёт ui, iconHooks.ready). */
   redraw() {
     if (this.last) this.draw(...this.last);
   }
   pic(sp) {
+    if (!this.iconsOk) return null;
     const url = animalIcon(sp);
     let p = this.pics.get(sp);
     if (p && p.src === url) return p.complete && p.naturalWidth ? p : null;
