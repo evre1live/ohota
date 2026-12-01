@@ -69,6 +69,14 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:1.7e
 #goal .gs{font:400 1.02em/1.25 var(--body);color:var(--mut);margin-top:.2em;max-width:22em}
 #goal.done{border-color:var(--lime)}
 #goal.done .gi{color:var(--lime)}
+#order{display:flex;align-items:center;gap:.6em;padding:.36em 1em .36em .55em;margin:.4em 0 .3em;background:rgba(58,40,14,.84);border:.12em solid var(--or);border-radius:1.2em;box-shadow:var(--sh);font:500 1.22em/1.15 var(--disp);color:var(--cream)}
+#order .oi{width:1.5em;height:1.5em;flex:none;color:var(--or)}
+#order small{color:var(--mut);font:500 .86em var(--disp);margin-left:.35em}
+#order b{color:var(--or);font-weight:500;margin-left:.4em}
+#order.done{border-color:var(--lime)}#order.done .oi,#order.done b{color:var(--lime)}
+#order.fail{opacity:.6}
+.sq .role{font:500 .78em var(--disp);color:var(--or);margin-left:.3em;text-transform:lowercase}
+.roles{display:flex;gap:.4em;flex-wrap:wrap;margin:.2em 0 .6em}.roles .btn.on{border-color:var(--or);color:var(--or)}
 #quests{display:flex;flex-direction:column;gap:.3em}
 #quests .q{display:flex;align-items:center;gap:.55em;padding:.34em .9em .34em .6em;background:rgba(16,44,37,.78);border:.1em solid var(--edge2);border-radius:1.2em;font:500 1.2em/1.15 var(--disp);color:var(--cream)}
 #quests .q i{width:.8em;height:.8em;border-radius:50%;border:.14em solid var(--or);flex:none}

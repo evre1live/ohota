@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Animals, ST } from './animals.js';
 import { Herd, AF } from '../shared/herd.js';
 import { ANIMALS, ANIMAL_BY_ID, HIT_ZONES, TRACK_NAMES, RARITY, fmtKg } from '../shared/data.js';
-import { kitStats, makeTrophy, addTrophy, bagFull, recordKill, recordAssist, recordDeed, chainEvent, questEvent, trophyValue, antlerPoints, MEDALS, windAt, levelInfo } from '../shared/logic.js';
+import { kitStats, makeTrophy, addTrophy, bagFull, recordKill, recordAssist, recordDeed, recordDrive, chainEvent, questEvent, trophyValue, antlerPoints, MEDALS, windAt, levelInfo, DRIVE_COOL, orderText } from '../shared/logic.js';
 import { groundH, blocksAt, deckAt, placeAt, PLACES } from './terrain.js';
 import { SITES } from './scenery.js';
 import { saveProfile, settings } from './profile.js';
@@ -47,6 +47,9 @@ export class Hunt {
     this.pings = []; // отметки: { id, x, y, z, text, color, until, beast — номер зверя, by }
     this.pingSeq = 0;
     this.touched = new Set(); // звери, к добыче которых мы причастны (попали или отметили)
+    this.driveAt = -99; // когда последний раз стучали (загон)
+    this.driveSaid = new Map(); // кто из отряда гонит — в ленту не чаще раза в 20 с
+    this.order = null; // заказ егеря отряду: { …с сервера, t0 — когда пришёл }
     this.hp = 100;
     this.hurtAt = -99;
     this.down = 0;
@@ -162,6 +165,15 @@ export class Hunt {
       // каждый волк стаи воет своим событием (ch — подхватил): «второй волк» в звуке не нужен
       const d = dist(e.x, e.z);
       if (d < 600) g.audio.howl(clamp(1 - d / 600, 0.05, 1) * 0.8, pan(e.x, e.z), true);
+    } else if (e.t === 'drive') {
+      // стук загонщика слышно метров за двести; свой — уже прозвучал при нажатии
+      const d = dist(e.x, e.z);
+      if (e.id !== g.me.id && d < 220) g.audio.drive(clamp(1 - d / 220, 0.06, 1), pan(e.x, e.z), Math.min(0.6, d / 340));
+      const p = e.id !== g.me.id && g.players.get(e.id);
+      if (p && this.T - (this.driveSaid.get(e.id) || -99) > 20) {
+        this.driveSaid.set(e.id, this.T);
+        g.ui.feed(`<b>${esc(p.card.name)}</b> гонит зверя: ${sideName(e.x - pl.x, e.z - pl.z)}, ${Math.round(d / 10) * 10} м`);
+      }
     } else if (e.t === 'spar') {
       // быки бьются рогами: сухой стук слышно метров за триста; первый раз — подсказка
       const d = dist(e.x, e.z);
@@ -196,6 +208,17 @@ export class Hunt {
       // туша оседает на землю: глухой удар (слышно метров на сто пятьдесят)
       const d = dist(e.x, e.z);
       if (d < 150) g.audio.fall(clamp(1 - d / 150, 0.05, 1), pan(e.x, e.z), (ANIMAL_BY_ID[e.sp] || {}).L > 1);
+      if (e.drv && e.drv === g.me.id && e.by !== g.me.id) {
+        // наш загон: зверя добыл товарищ — загонщику четверть цены и треть опыта
+        const a = ANIMAL_BY_ID[e.sp];
+        const shooter = g.players.get(e.by);
+        const r = recordDrive(g.profile, e.sp, e.w);
+        g.ui.feed(`Загон удался: <b>${esc(shooter ? shooter.card.name : 'товарищ')}</b> добыл зверя — ${a ? a.name.toLowerCase() : ''}`, 'gold');
+        g.ui.toast(`Загон: +${r.coins} монет, +${r.xp} опыта`, 'good', 3400);
+        if (r.levelUp) g.levelUp(r.levelUp);
+        saveProfile(g.profile);
+        g.ui.refreshHud();
+      }
       if (e.by === g.me.id) {
         const a = ANIMAL_BY_ID[e.sp];
         g.ui.banner(`${a.name} добыт`, a.rar >= 4 ? 'legend' : 'good', 2600);
@@ -535,8 +558,78 @@ export class Hunt {
     else if (rec.levelUp) g.levelUp(rec.levelUp);
     g.ev('trophy', { id: beastId, sp: tr.sp, w: tr.w, score: tr.score, medal: tr.medal, pts: tr.pts, dist: tr.dist, clean: tr.clean ? 1 : 0, by: tr.by });
     saveProfile(p);
+    // свой журнал — на доску у кордона, лучшие трофеи — в рекорды долины
+    if (mine) {
+      g.board.draw(p, g.recs());
+      g.records(true);
+    }
     g.sendCard();
     g.ui.refreshHud();
+  }
+  /** Загон: стучим палкой по стволам и кричим — звери вокруг уходят прочь, на стрелков. */
+  drive() {
+    const g = this.g;
+    const left = this.driveAt + DRIVE_COOL - this.T;
+    if (left > 0) return;
+    this.driveAt = this.T;
+    g.audio.drive(1, 0, 0, true);
+    const pl = g.player;
+    if (this.herd) {
+      this.herd.drive(pl.x, pl.z, g.me.id);
+      this.drain();
+    } else this.send('drive', {});
+    if (!this.driveTold) {
+      this.driveTold = true;
+      g.ui.toast(g.solo ? 'Стук гонит зверей прочь от вас — в отряде так выгоняют зверя на товарищей' : 'Звери в 80 м уходят прочь от вас — гоните их на стрелков', '', 4200);
+    }
+  }
+  /** Заказ егеря отряду: новый, счёт, выполнен (награда — тем, кто в долине) или сорван. */
+  onOrder(m) {
+    const g = this.g;
+    const o = m.o;
+    if (!o) return;
+    const was = this.order && this.order.id === o.id ? this.order : null;
+    this.order = { ...o, t0: this.T };
+    if (m.fresh) {
+      g.ui.banner('Заказ егеря отряду', 'gold', 2600);
+      g.ui.toast(`${orderText(o)} — за ${o.min} мин. Каждому: +${o.coins} монет, +${o.xp} опыта`, 'gold', 6500);
+      g.audio.found();
+    } else if (o.done && !(was && was.done)) {
+      if (g.state === 'world') {
+        const p = g.profile;
+        const before = levelInfo(p.xp).lvl;
+        p.coins += o.coins;
+        p.xp += o.xp;
+        p.stats.orders = (p.stats.orders || 0) + 1;
+        const after = levelInfo(p.xp).lvl;
+        g.ui.banner('Заказ егеря выполнен', 'good', 3000);
+        g.ui.toast(`Отряду спасибо: +${o.coins} монет, +${o.xp} опыта`, 'good', 4200);
+        g.audio.kill(1);
+        if (after > before) g.levelUp(after);
+        saveProfile(p);
+        g.ui.refreshHud();
+      }
+    } else if (o.fail && !(was && was.fail)) g.ui.toast('Заказ егеря не успели — новый будет через минуту', 'bad', 3800);
+    else if (was && o.c > was.c) g.ui.toast(`Заказ: ${orderText(o)} — ${o.k === 'kg' ? Math.round(o.c) + ' / ' + o.n + ' кг' : o.c + ' / ' + o.n}`, '', 2600);
+    if (o.done || o.fail) {
+      const id = o.id;
+      setTimeout(() => {
+        if (this.order && this.order.id === id) {
+          this.order = null;
+          g.ui.order(null);
+        }
+      }, 8000);
+    }
+  }
+  /** Новый рекорд долины (трофей кого-то из отряда вошёл в тройку по виду). */
+  onRecord(m) {
+    const g = this.g;
+    const a = ANIMAL_BY_ID[m.sp];
+    if (!a) return;
+    const mine = m.name === g.profile.name;
+    g.ui.feed(`Рекорд долины: <b>${esc(m.name)}</b> — ${a.name.toLowerCase()}, ${fmtKg(m.w)}, место ${m.place} из ${m.of}`, 'gold');
+    if (mine) g.ui.banner(m.place === 1 ? 'Рекорд долины!' : `В рекордах долины: место ${m.place}`, 'legend', 3200);
+    g.records && g.records(true);
   }
   /** Друг забрал трофей: кто помогал (попал, отметил, был рядом) — получает долю опыта. */
   onFriendTrophy(d, from) {
@@ -746,8 +839,10 @@ export class Hunt {
 
     // ── звери ──
     const noise = (pl.speed < 0.3 ? 0 : pl.crouch ? 0.22 : pl.speed > 5 ? 1.4 : 0.62) * kit.quiet + (pl.wade > 0.1 && pl.speed > 0.3 ? 0.3 + Math.min(0.5, pl.wade * 0.6) : 0); // вброд — с плеском: по пояс слышно далеко
-    const vis = (pl.crouch ? 0.6 : 1) * (pl.speed < 0.3 ? 0.55 : 1) * kit.hide * (pl.perch ? 0.7 : 1);
-    const scent = kit.nose * (pl.perch ? 0.45 : 1);
+    // стрелок на номере (роль в отряде) стоит не шевелясь — зверь, которого гонят, замечает его позже
+    const stand = !g.solo && g.profile.role === 'stand' && pl.speed < 0.3 && !this.aiming;
+    const vis = (pl.crouch ? 0.6 : 1) * (pl.speed < 0.3 ? 0.55 : 1) * kit.hide * (pl.perch ? 0.7 : 1) * (stand ? 0.65 : 1);
+    const scent = kit.nose * (pl.perch ? 0.45 : 1) * (stand ? 0.85 : 1);
     this.presence = { noise, vis, scent };
     if (this.herd) {
       this.acc += dt;
@@ -814,8 +909,11 @@ export class Hunt {
         }
       }
     }
-    // ── отметка (Q) ──
+    // ── отметка (Q) и загон (H) ──
     if (act && i.hit('KeyQ')) this.doPing();
+    if (act && i.hit('KeyH')) this.drive();
+    // заказ егеря: часы идут у себя, сервер присылает остаток при каждом изменении
+    if (this.order) g.ui.order(this.order, Math.max(0, this.order.left - (T - this.order.t0)));
     this.pings = this.pings.filter((q) => q.until > T);
     // отметка на звере идёт за зверем
     for (const q of this.pings) {

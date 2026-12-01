@@ -167,3 +167,34 @@ test('часы, погода и ветер: одинаковы у всех в к
   assert.ok(Math.abs(Math.hypot(w.x, w.z) - 1) < 1e-6 && w.k === 0.3);
   assert.deepEqual(windAt('seed', 100, 0.3), w);
 });
+
+test('отряд: заказы егеря и рекорды долины', async () => {
+  const L = await import('../shared/logic.js');
+  // заказы одного отряда разные и повторяемые по зерну; каждый с текстом и наградой
+  const a = [0, 1, 2, 3, 4, 5].map((i) => L.makeOrder('room-1', i));
+  assert.deepEqual(a, [0, 1, 2, 3, 4, 5].map((i) => L.makeOrder('room-1', i)));
+  for (const o of a) assert.ok(L.orderText(o) && o.coins > 0 && o.xp > 0 && o.min >= 15);
+  const o = { id: 1, k: 'sp', sp: 'boar', n: 2, c: 0, min: 20 };
+  assert.equal(L.orderEvent(o, { sp: 'roe', w: 30 }), false);
+  assert.equal(L.orderEvent(o, { sp: 'boar', w: 120 }), true);
+  assert.ok(!o.done);
+  L.orderEvent(o, { sp: 'boar', w: 90 });
+  assert.ok(o.done && o.c === 2);
+  const d = { id: 2, k: 'drive', n: 1, c: 0 };
+  L.orderEvent(d, { sp: 'roe', w: 30, drv: 0 });
+  assert.ok(!d.done);
+  L.orderEvent(d, { sp: 'roe', w: 30, drv: 5 });
+  assert.ok(d.done);
+  // рекорды: три лучших по виду, охотник — один раз, невозможное не берётся
+  const rec = {};
+  assert.equal(L.addRecord(rec, { sp: 'maral', name: 'Финч', w: 280, score: 60, medal: 1 }), 1);
+  assert.equal(L.addRecord(rec, { sp: 'maral', name: 'Мосс', w: 300, score: 70, medal: 2 }), 1);
+  assert.equal(L.addRecord(rec, { sp: 'maral', name: 'Финч', w: 270, score: 50 }), 0, 'хуже своего — не пишется');
+  assert.equal(L.addRecord(rec, { sp: 'maral', name: 'Финч', w: 320, score: 75 }), 1, 'лучше своего — вместо него');
+  assert.equal(rec.maral.length, 2);
+  assert.equal(L.addRecord(rec, { sp: 'maral', name: 'Кай', w: 9000, score: 99 }), 0, 'вес вне вида');
+  assert.equal(L.addRecord(rec, { sp: 'nope', name: 'Кай', w: 10, score: 10 }), 0);
+  for (const nm of ['А', 'Б', 'В']) L.addRecord(rec, { sp: 'maral', name: nm, w: 250, score: 40 });
+  assert.equal(rec.maral.length, L.RECORDS_TOP);
+  assert.equal(rec.maral[0].name, 'Финч');
+});

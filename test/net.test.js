@@ -164,3 +164,77 @@ test('общее стадо: снимки, следы, выстрел, троф�
   await Promise.all([a.close(), b.close()]);
   srv.close();
 });
+
+test('отряд: роли, загон, заказ егеря и рекорды долины', async () => {
+  // часы сервера идут как обычно, но их можно перевести вперёд (clock.off)
+  const clock = { off: 0, get t() { return Date.now() + this.off; } };
+  const srv = createServer({ log: () => {}, now: () => clock.t });
+  await new Promise((r) => srv.server.listen(0, r));
+  const port = srv.server.address().port;
+  const a = client(port), b = client(port);
+  await Promise.all([a.open(), b.open()]);
+  try {
+    await squad(srv, port, a, b, clock);
+  } finally {
+    a.ws.terminate();
+    b.ws.terminate();
+    srv.close();
+  }
+});
+async function squad(srv, port, a, b, clock) {
+  a.send({ t: 'create', card: { name: 'Финч', rifle: 'rifle5', role: 'stand' } });
+  const ja = await a.wait('joined');
+  b.send({ t: 'join', code: ja.code, card: { name: 'Мосс', role: 'boss' } });
+  await b.wait('joined');
+  // роль — на карточке; чужая роль не проходит
+  b.send({ t: 'card', card: { name: 'Мосс', role: 'drive' } });
+  assert.equal((await a.wait('card')).card.role, 'drive');
+  const room = srv.rooms.get(ja.code);
+  assert.equal(room.players.get(ja.id).card.role, 'stand');
+  a.send({ t: 'mode', m: 'world' });
+  b.send({ t: 'mode', m: 'world' });
+  a.send({ t: 'st', s: st(-166, 141) });
+  b.send({ t: 'st', s: st(-160, 145) });
+  await a.wait('herd');
+  // через 20 секунд после того, как отряд вышел в долину, егерь даёт заказ
+  clock.off += 21000;
+  const o = await a.wait('order', (m) => m.fresh);
+  assert.ok(o.o.k && o.o.n >= 1 && o.o.left > 0 && o.o.coins > 0);
+  await b.wait('order');
+  // загонщик стучит: все в комнате слышат загон (второй стук подряд сервер не пускает)
+  b.send({ t: 'hunt', a: 'drive' });
+  b.send({ t: 'hunt', a: 'drive' });
+  await a.wait('herd', (m) => m.ev.some((e) => e.t === 'drive'));
+  await new Promise((r) => setTimeout(r, 400));
+  const drives = a.got.filter((m) => m.t === 'herd').flatMap((m) => m.ev).filter((e) => e.t === 'drive');
+  assert.equal(drives.length, 1);
+  // заказ на килограммы: трофей Финча его закрывает, обоим — «выполнено», в рекорды — первое место
+  room.order = { id: 99, k: 'kg', n: 50, c: 0, coins: 200, xp: 100, min: 20, until: clock.t + 600000 };
+  const doe = room.herd.list.find((x) => x.sp === 'maralka' && !x.gone);
+  a.send({ t: 'st', s: st(doe.x + 60, doe.z) });
+  await new Promise((r) => setTimeout(r, 150));
+  a.send({ t: 'hunt', a: 'hit', id: doe.id, zone: 'neck', dist: 60, rifle: 'rifle1' });
+  await a.wait('herd', (m) => m.ev.some((e) => e.t === 'die' && e.id === doe.id), 6000);
+  a.send({ t: 'st', s: st(doe.x + 1, doe.z) });
+  await new Promise((r) => setTimeout(r, 150));
+  a.send({ t: 'hunt', a: 'take', id: doe.id });
+  assert.equal((await a.wait('took')).tr.sp, 'maralka');
+  const done = await b.wait('order', (m) => m.o.id === 99 && m.o.done);
+  assert.equal(done.o.coins, 200);
+  const rec = await b.wait('record');
+  assert.equal(rec.sp, 'maralka');
+  assert.equal(rec.place, 1);
+  // рекорды по HTTP: прислать свои лучшие и получить таблицу; невозможное отсеивается
+  const post = await fetch(`http://127.0.0.1:${port}/records`, { method: 'POST', body: JSON.stringify({ name: 'Кай', list: [{ sp: 'bear', w: 300, score: 70, medal: 2 }, { sp: 'bear', w: 9999, score: 99 }, { sp: 'zzz', w: 1, score: 1 }] }) });
+  const j = await post.json();
+  assert.equal(j.list.bear.length, 1);
+  assert.equal(j.list.bear[0].name, 'Кай');
+  assert.equal(j.list.maralka[0].name, 'Финч');
+  const get = await (await fetch(`http://127.0.0.1:${port}/records`)).json();
+  assert.deepEqual(get.list, j.list);
+  // время вышло — заказ сорван, новый — через минуту
+  room.order = { id: 100, k: 'sp', sp: 'bear', n: 1, c: 0, coins: 500, xp: 300, min: 30, until: clock.t + 1000 };
+  clock.off += 2000;
+  assert.ok((await a.wait('order', (m) => m.o.id === 100 && m.o.fail)));
+  assert.equal(room.order, null);
+}

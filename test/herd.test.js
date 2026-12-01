@@ -315,3 +315,36 @@ test('медведь и кабан: раненый бросается и бьё�
   const seeds = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8'].map((s) => charge(s, 'bear', 12, false));
   assert.ok(seeds.some((r) => r.attacked) && seeds.some((r) => !r.attacked && r.fled), 'медведь — то бросается, то уходит');
 });
+
+test('загон: стук гонит зверей прочь от загонщика; добытый — «из загона», загонщику доля', async () => {
+  const { recordDrive, newProfile } = await import('../shared/logic.js');
+  const h = new Herd('drive', 8);
+  const G = h.groups.find((g) => g.id === 'padj');
+  run(h, 3, 8);
+  const c0 = G.mem.reduce((s, m) => [s[0] + m.x, s[1] + m.z], [0, 0]).map((v) => v / G.mem.length);
+  // загонщик в 50 м к востоку от стада
+  const dx = c0[0] + 50, dz = c0[1];
+  const n = h.drive(dx, dz, 7);
+  assert.ok(n >= G.mem.length, 'стук слышат все звери стада');
+  assert.ok(h.events.some((e) => e.t === 'drive' && e.id === 7));
+  run(h, 12, 8, [], undefined, 3);
+  const c1 = G.mem.reduce((s, m) => [s[0] + m.x, s[1] + m.z], [0, 0]).map((v) => v / G.mem.length);
+  assert.ok(Math.hypot(c1[0] - dx, c1[1] - dz) > Math.hypot(c0[0] - dx, c0[1] - dz) + 20, 'стадо ушло от загонщика');
+  // стрелок 8 бьёт маралуху из загона: в событии смерти и в трофее — загонщик 7
+  const doe = G.mem.find((m) => m.sp === 'maralka');
+  h.hit(doe.id, 'neck', 'rifle5', 60, 8, 'Финч');
+  h.events.length = 0;
+  run(h, 3, 8, [], undefined, 15);
+  const die = h.events.find((e) => e.t === 'die' && e.id === doe.id);
+  assert.equal(die && die.drv, 7);
+  const tr = h.take(doe.id, 8, 'Финч');
+  assert.equal(tr.drv, 7);
+  // свой загон — не «чужой»: добыл сам загонщик — доли нет
+  const doe2 = G.mem.find((m) => m.sp === 'maralka' && m !== doe && m.st !== ST.dead);
+  h.hit(doe2.id, 'neck', 'rifle5', 60, 7, 'Мосс');
+  run(h, 3, 8, [], undefined, 18);
+  assert.equal(h.take(doe2.id, 7, 'Мосс').drv, 0);
+  const p = newProfile();
+  const r = recordDrive(p, 'maralka', 190);
+  assert.ok(r.coins > 0 && r.xp > 0 && p.coins === newProfile().coins + r.coins && p.stats.drives === 1);
+});

@@ -8,7 +8,7 @@
 // обходят через брод).
 import { clamp, rng, hashStr, angDiff, TAU } from './noise.js';
 import { ANIMALS, ANIMAL_BY_ID, RIFLES, CALLS } from './data.js';
-import { rollAnimal, shotResult, makeTrophy } from './logic.js';
+import { rollAnimal, shotResult, makeTrophy, DRIVE_R, DRIVE_KEEP } from './logic.js';
 import { groundH, valleyD, woodK, slopeAt, HAUNTS, HERDS } from './ridge.js';
 
 /** Что делает зверь (по этому числу браузер выбирает движение модели). */
@@ -313,6 +313,7 @@ export class Herd {
     if (an.killer && an.killer !== by && this.T - an.deadAt < 60 && this.players.some((p) => p.id === an.killer)) return null;
     const tr = makeTrophy({ sp: an.sp, w: an.w, q: an.q }, an.hit || { zone: 'body', dist: 0, clean: false }, (an.hit && an.hit.name) || name);
     tr.killer = an.killer;
+    tr.drv = an.drv ?? this.driver(an);
     this.remove(an);
     return tr;
   }
@@ -321,6 +322,35 @@ export class Herd {
     an.st = ST.dead;
     an.respawnAt = this.T + 360 + this.r() * 240;
     this.events.push({ t: 'gone', id: an.id });
+  }
+  /**
+   * Загонщик стучит палкой по стволам и кричит: звери в DRIVE_R метрах уходят от него — каждое стадо своей дорогой
+   * (подальше от шума, в лес погуще). Ближние срываются сразу, дальние настораживаются и уходят, когда стук ближе.
+   * Добытый потом зверь — «из загона» (driver): загонщику доля, отряду — заказ «взять загоном».
+   */
+  drive(x, z, by) {
+    let n = 0;
+    for (const an of this.list) {
+      if (an.gone || an.st === ST.dead || an.st === ST.dying || an.st === ST.attack) continue;
+      const d = Math.hypot(an.x - x, an.z - z);
+      if (d > DRIVE_R) continue;
+      an.drive = { by, T: this.T };
+      an.called = null;
+      if (an.spar) this.endSpar(an.spar, null);
+      if (d < DRIVE_R * 0.75) this.scare(an, x, z, 1.1);
+      else {
+        an.alarm = Math.max(an.alarm, 0.75);
+        an.threat = { x, z };
+      }
+      n++;
+    }
+    this.events.push({ t: 'drive', id: by, x: Math.round(x), z: Math.round(z), n });
+    return n;
+  }
+  /** Кто выгнал зверя загоном (id загонщика), если с тех пор прошло не больше DRIVE_KEEP секунд и добыл его другой. */
+  driver(an) {
+    const d = an.drive;
+    return d && this.T - d.T <= DRIVE_KEEP && d.by !== an.killer ? d.by : 0;
   }
   /** Манок: голос быка-соперника из точки (x, z). Возвращает, сколько быков услышали. */
   call(x, z, callId, by) {
@@ -547,7 +577,8 @@ export class Herd {
         an.st = ST.dead;
         an.deadAt = T;
         an.v = 0;
-        this.events.push({ t: 'die', id: an.id, sp: an.sp, by: an.killer, x: Math.round(an.x * 10) / 10, z: Math.round(an.z * 10) / 10 });
+        an.drv = this.driver(an); // загонщик запоминается в миг смерти: трофей могут взять и позже
+        this.events.push({ t: 'die', id: an.id, sp: an.sp, by: an.killer, drv: an.drv, w: an.w, x: Math.round(an.x * 10) / 10, z: Math.round(an.z * 10) / 10 });
       }
       return;
     }

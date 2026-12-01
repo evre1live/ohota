@@ -25,12 +25,14 @@ import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, cordonAt, groundH, MEADOW, L
 import { SITES } from './scenery.js';
 import { LOC_ID, LOC } from './loc/id.js';
 import { ITEMS, ANIMALS, ANIMAL_BY_ID, clockHours, fmtCoins } from '../shared/data.js';
-import { levelInfo, marketState, weatherAt, WEATHER, newProfile, exportSave, importSave, buy as buyItem, equip as equipItem, sell as sellBag, chainEvent, chainStep, questEvent, syncQuests, questDay, questText, ammoRelief, hashStr } from '../shared/logic.js';
+import { levelInfo, marketState, weatherAt, WEATHER, newProfile, exportSave, importSave, buy as buyItem, equip as equipItem, sell as sellBag, chainEvent, chainStep, questEvent, syncQuests, questDay, questText, ammoRelief, hashStr, ROLES } from '../shared/logic.js';
 import { $, esc, clamp, damp, isTouch } from './util.js';
 import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, TARGET_MS, UP_WORK_MS, yieldNow } from './perf.js';
 import { surfaceU } from './surface.js';
 import { initCache, wakeServer } from './offline.js';
 import { itemIcon, animalIcon, modelShot } from './icons.js';
+import { Board } from './board.js';
+import { recs, syncRecords, onRecords } from './records.js';
 
 const MENU_HOUR = 18.2; // который час на главном экране: золотой час над долиной
 const TITLE_A = 3.4; // с какой стороны смотрим на кордон на главном экране (угол дуги, рад)
@@ -87,6 +89,13 @@ class Game {
     this.calib = null;
     this.world = new World();
     this.scene = this.world.scene;
+    // доска на кордоне: свои трофеи и рекорды долины
+    this.board = new Board(this.scene);
+    this.board.draw(this.profile, recs);
+    onRecords((r) => {
+      this.board.draw(this.profile, r);
+      if (this.ui && this.ui.panel === 'journal') this.ui.rerender();
+    });
     this.camera = new THREE.PerspectiveCamera(settings.fov, this.gfx.w / Math.max(1, this.gfx.h), 0.07, 3400);
     this.camera.rotation.order = 'YXZ';
     this.camera.layers.enable(1); // слой 1 — мелочь, которой нет в отражении воды
@@ -155,7 +164,7 @@ class Game {
       return PAL.id;
     };
     this.itemIcon = itemIcon; // значки — для проверок и листов (tools, test)
-    this.terrain = { groundH, blocksAt, canWalk, slopeAt, riverD, lakeD }; // правила местности — для проверок
+    this.terrain = { groundH, blocksAt, canWalk, slopeAt, riverD, lakeD, cordonAt }; // правила местности — для проверок
     this.animalIcon = animalIcon;
     this.modelShot = modelShot;
     heroes.onLoad = () => {
@@ -241,10 +250,22 @@ class Game {
   // ───── отряд ─────
   card() {
     const p = this.profile;
-    return { name: p.name || 'Охотник', look: p.look, rifle: p.equip.rifle, optic: p.equip.optic, call: p.equip.call, pack: p.equip.pack, lvl: levelInfo(p.xp).lvl };
+    return { name: p.name || 'Охотник', look: p.look, rifle: p.equip.rifle, optic: p.equip.optic, call: p.equip.call, pack: p.equip.pack, lvl: levelInfo(p.xp).lvl, role: p.role || '' };
   }
   sendCard() {
     if (!this.solo && this.net.room) this.net.send({ t: 'card', card: this.card() });
+  }
+  /** Роль в отряде: '' — свободная охота, 'drive' — загонщик, 'stand' — стрелок на номере. */
+  setRole(role) {
+    const p = this.profile;
+    if (!ROLES.includes(role) || p.role === role) return;
+    p.role = role;
+    saveProfile(p);
+    this.sendCard();
+    this.squadChanged();
+    this.audio.ui();
+    const say = { drive: 'Загонщик: H — стучать и гнать зверя на товарищей. Добытый ими зверь из загона — и ваш', stand: 'Стрелок на номере: стоите неподвижно — зверь замечает вас позже. Ждите, пока загонщики выгонят', '': 'Свободная охота' };
+    this.ui.toast(say[role], 'gold', 5200);
   }
   setName(name) {
     this.profile.name = name.slice(0, 16);
@@ -369,6 +390,8 @@ class Game {
       ev: (m) => this.onRemoteEvent(m),
       herd: (m) => this.hunt.onHerd(m),
       took: (m) => this.hunt.gotTrophy(m.tr || null, m.id),
+      order: (m) => this.hunt.onOrder(m),
+      record: (m) => this.hunt.onRecord(m),
       chat: (m) => {
         const mine = m.id === this.me.id;
         const p = this.players.get(m.id);
@@ -407,12 +430,12 @@ class Game {
     const v = this.voice.state;
     const voiceOf = (id) => v.roster.find((r) => r.pid === id);
     const pl = this.player;
-    const list = [{ id: this.me.id, slot: this.me.slot, name: this.profile.name || 'Охотник', look: this.profile.look, me: true, hp: this.hunt.hp, voice: v.joined, muted: v.muted, talk: v.selfSpeaking }];
+    const list = [{ id: this.me.id, slot: this.me.slot, name: this.profile.name || 'Охотник', look: this.profile.look, me: true, hp: this.hunt.hp, voice: v.joined, muted: v.muted, talk: v.selfSpeaking, role: this.solo ? '' : this.profile.role }];
     for (const p of this.players.values()) {
       const vr = voiceOf(p.id);
       const st = p.st;
       list.push({
-        id: p.id, slot: p.slot, name: p.card.name, look: p.card.look, hp: st ? st[S.HP] ?? 100 : 100, away: p.mode !== 'world' || !st,
+        id: p.id, slot: p.slot, name: p.card.name, look: p.card.look, hp: st ? st[S.HP] ?? 100 : 100, away: p.mode !== 'world' || !st, role: p.card.role || '',
         dist: st ? Math.hypot(st[S.X] - pl.x, st[S.Z] - pl.z) : null, voice: !!vr, muted: vr ? vr.muted : true, talk: vr ? this.voice.isSpeaking(vr.vid) : false
       });
     }
@@ -478,8 +501,18 @@ class Game {
     const a = cordonAt(0, 0), b = cordonAt(10, 0);
     return { x: sp[0], z: sp[1], yaw: Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])) };
   }
+  recs() {
+    return recs;
+  }
+  /** Рекорды долины: свои лучшие — на сервер, таблицу — к себе (не чаще раза в минуту, если не force). */
+  records(force = false) {
+    if (!force && performance.now() - (this.recAt || -1e9) < 60000) return;
+    this.recAt = performance.now();
+    syncRecords(this.profile);
+  }
   enterWorld() {
     this.audio.start();
+    this.records(true);
     this.ui.dip(); // главный экран стоит в золотом часе, долина — в своём: смену света прячем
     this.state = 'world';
     this.settle();
@@ -932,6 +965,8 @@ class Game {
       if (h.overlay.bino) out.push(k('Q', 'отметить зверя'));
     } else out.push(k('ЛКМ', 'трубить'));
     if (!h.aiming && !h.overlay.bino) out.push(k('C', this.player.crouch ? 'встать' : 'красться'), k('Q', 'отметка'), k('G', 'снаряжение'), k('Tab', 'карта'));
+    // загонщику — главное его дело
+    if (!this.solo && this.profile.role === 'drive' && !h.aiming) out.unshift(k('H', 'гнать зверя'));
     return out.join('');
   }
   bindTouch() {

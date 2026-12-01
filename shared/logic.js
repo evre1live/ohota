@@ -164,7 +164,8 @@ export function newProfile() {
     ammo: START_AMMO,
     bag: [], // трофеи в рюкзаке: несём егерю
     journal: {}, // по видам: { n — добыто, best — лучший вес, score — лучшая оценка, clean — чистых выстрелов, far — самый дальний, seen — замечен в бинокль }
-    stats: { shots: 0, hits: 0, kills: 0, clean: 0, far: 0, tracks: 0, spotted: 0, marks: 0, calls: 0, sold: 0, earned: 0, lost: 0, quests: 0, assists: 0, legends: 0, medals: 0 },
+    stats: { shots: 0, hits: 0, kills: 0, clean: 0, far: 0, tracks: 0, spotted: 0, marks: 0, calls: 0, sold: 0, earned: 0, lost: 0, quests: 0, assists: 0, legends: 0, medals: 0, drives: 0, orders: 0 },
+    role: '', // роль в отряде: '' — свободная охота, 'drive' — загонщик, 'stand' — стрелок на номере
     seenIntro: false,
     chain: 0, // шаг первой охоты (CHAIN)
     quests: null // задания на день: появляются, когда первая охота пройдена
@@ -185,6 +186,7 @@ export function fixProfile(p) {
   p.xp = Math.max(0, Math.round(Number(p.xp) || 0));
   p.ammo = Math.max(0, Math.min(999, Math.round(Number(p.ammo) || 0)));
   p.chain = Math.max(0, Math.min(CHAIN.length, Math.round(Number(p.chain) || 0)));
+  if (!ROLES.includes(p.role)) p.role = '';
   if (!validQuests(p.quests)) p.quests = null;
   p.v = PROFILE_VERSION;
   return p;
@@ -264,6 +266,7 @@ export function recordKill(p, t) {
   const record = t.w > (j.best || 0) && !first;
   j.n = (j.n || 0) + 1;
   j.best = Math.max(j.best || 0, t.w);
+  if (t.score >= (j.score || 0)) j.bw = t.w; // вес трофея с лучшей оценкой — для рекордов долины
   j.score = Math.max(j.score || 0, t.score);
   j.far = Math.max(j.far || 0, t.dist);
   if (t.clean) j.clean = (j.clean || 0) + 1;
@@ -549,4 +552,109 @@ export function questEvent(p, ev) {
   const after = levelInfo(p.xp).lvl;
   if (after > before) out.levelUp = after;
   return out;
+}
+
+// ───── отряд: роли, загон, заказы егеря, рекорды долины ─────
+/** Роли в отряде: свободная охота, загонщик (стучит и гонит зверя), стрелок на номере (стоит тихо, ждёт). */
+export const ROLES = ['', 'drive', 'stand'];
+export const ROLE_NAME = { '': 'Свободная охота', drive: 'Загонщик', stand: 'Стрелок на номере' };
+export const DRIVE_R = 80; // на сколько метров слышен стук загонщика: дальше звери не срываются
+export const DRIVE_COOL = 5; // как часто можно стучать, с
+export const DRIVE_KEEP = 240; // сколько секунд после загона добытый зверь считается «из загона»
+/** Загонщику — доля за зверя, которого добыл товарищ: четверть цены и треть опыта. Возвращает { coins, xp, levelUp }. */
+export function recordDrive(p, sp, w) {
+  const a = ANIMAL_BY_ID[sp];
+  if (!a) return { coins: 0, xp: 0, levelUp: 0 };
+  const before = levelInfo(p.xp).lvl;
+  const avg = (a.w[0] + a.w[1]) / 2;
+  const coins = Math.max(10, Math.round((a.price * Math.min(1.6, (w || avg) / avg) * 0.25) / 5) * 5);
+  const xp = Math.max(5, Math.round(a.xp * 0.33));
+  p.coins += coins;
+  p.xp += xp;
+  p.stats.drives = (p.stats.drives || 0) + 1;
+  const after = levelInfo(p.xp).lvl;
+  return { coins, xp, levelUp: after > before ? after : 0 };
+}
+
+// Заказ егеря отряду: одна общая цель на всех, с часами. Засчитывается любой трофей, взятый кем-то из отряда;
+// награда — каждому, кто в это время в долине. Заказы выдаёт сервер комнаты (server/index.js), по зерну комнаты.
+const O_SP = [['maralka', 2, 18], ['roe', 2, 18], ['boar', 2, 22], ['maral', 1, 20], ['wolf', 1, 22], ['hare', 2, 16], ['fox', 1, 18], ['grouse', 1, 20], ['bear', 1, 30]];
+const O_KINDS = ['sp', 'sp', 'drive', 'kg', 'kinds', 'clean', 'sp', 'drive'];
+export function makeOrder(seed, n) {
+  const r = mulberry32(hashStr(`order:${seed}:${n}`));
+  const k = O_KINDS[Math.floor(r() * O_KINDS.length)];
+  const o = { id: n, k, n: 1, c: 0, min: 20 };
+  if (k === 'sp') {
+    const [sp, cnt, min] = O_SP[Math.floor(r() * O_SP.length)];
+    Object.assign(o, { sp, n: cnt, min });
+  } else if (k === 'drive') Object.assign(o, { n: 1 + Math.floor(r() * 2), min: 25 });
+  else if (k === 'kg') Object.assign(o, { n: [300, 400, 500][Math.floor(r() * 3)], min: 25 });
+  else if (k === 'kinds') Object.assign(o, { n: 3, s: [], min: 25 });
+  else if (k === 'clean') Object.assign(o, { n: 2, min: 20 });
+  // награда — по трудности: медведь и загон дороже
+  const hard = o.sp === 'bear' ? 3 : o.k === 'drive' ? 1.5 + 0.5 * (o.n - 1) : o.k === 'kg' ? o.n / 250 : o.sp === 'maral' || o.sp === 'wolf' || o.sp === 'grouse' ? 1.6 : 1.2;
+  o.coins = Math.round((180 * hard) / 10) * 10;
+  o.xp = Math.round(90 * hard);
+  return o;
+}
+export function orderText(o) {
+  if (!o) return '';
+  const n = o.n;
+  switch (o.k) {
+    case 'sp': {
+      const a = ANIMAL_BY_ID[o.sp] || { name: '?' };
+      return n > 1 ? `Добыть отрядом: ${a.name.toLowerCase()} — ${n} шт.` : `Добыть отрядом: ${a.name.toLowerCase()}`;
+    }
+    case 'drive': return n > 1 ? `Взять загоном ${n} ${plural(n, 'зверя', 'зверей', 'зверей')}` : 'Взять зверя загоном';
+    case 'kg': return `Добыть отрядом ${n} кг`;
+    case 'kinds': return `Добыть отрядом зверей ${n} разных видов`;
+    case 'clean': return `Отряду — ${n} чистых выстрела: по лопатке или в шею`;
+    default: return '';
+  }
+}
+export const orderCount = (o) => (!o ? '' : o.k === 'kg' ? `${Math.round(o.c)} / ${o.n} кг` : o.n > 1 ? `${o.c} / ${o.n}` : '');
+/** Трофей отряда → заказ. Возвращает true, если счёт изменился (и, может быть, заказ выполнен: o.done). */
+export function orderEvent(o, tr) {
+  if (!o || o.done || o.fail || !tr) return false;
+  const was = o.c;
+  if (o.k === 'sp') o.c += tr.sp === o.sp || (o.sp === 'maral' && tr.sp === 'king') ? 1 : 0;
+  else if (o.k === 'drive') o.c += tr.drv ? 1 : 0;
+  else if (o.k === 'kg') o.c = Math.round((o.c + (tr.w || 0)) * 10) / 10;
+  else if (o.k === 'kinds') {
+    if (!o.s.includes(tr.sp)) o.s.push(tr.sp);
+    o.c = o.s.length;
+  } else if (o.k === 'clean') o.c += tr.clean ? 1 : 0;
+  if (o.c >= o.n) o.done = true;
+  return o.c !== was;
+}
+
+// Рекорды долины: по каждому виду — три лучших трофея (по оценке, при равной — по весу).
+export const RECORDS_TOP = 3;
+/** Трофей годится в рекорды? Отсекает невозможное (вес вне вида, оценка вне 0…100). */
+export function recordOk(r) {
+  const a = r && ANIMAL_BY_ID[r.sp];
+  if (!a) return false;
+  const w = Number(r.w), s = Number(r.score);
+  return Number.isFinite(w) && Number.isFinite(s) && w >= a.w[0] * 0.9 && w <= a.w[1] * 1.15 && s >= 0 && s <= 100 && typeof r.name === 'string' && r.name.trim().length > 0;
+}
+/**
+ * Записать трофей в рекорды (list — { sp: [{ name, w, score, medal, at }] }). Один охотник — одно место в виде:
+ * его лучший. Возвращает место (1…3), если трофей попал в рекорды, иначе 0.
+ */
+export function addRecord(list, r, at = 0) {
+  if (!recordOk(r)) return 0;
+  const name = String(r.name).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
+  const row = { name, w: Math.round(Number(r.w) * 10) / 10, score: Math.round(Number(r.score)), medal: Math.max(0, Math.min(3, Number(r.medal) | 0)), at };
+  const cur = (list[r.sp] ||= []);
+  const better = (a, b) => a.score - b.score || a.w - b.w;
+  const mine = cur.findIndex((x) => x.name === name);
+  if (mine >= 0) {
+    if (better(row, cur[mine]) <= 0) return 0;
+    cur.splice(mine, 1);
+  }
+  cur.push(row);
+  cur.sort((a, b) => better(b, a));
+  if (cur.length > RECORDS_TOP) cur.length = RECORDS_TOP;
+  const place = cur.indexOf(row) + 1;
+  return place;
 }

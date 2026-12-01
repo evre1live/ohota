@@ -1,7 +1,7 @@
 // Интерфейс «Охоты»: экран охоты (отряд, цель, компас, карта, здоровье, снаряжение), главный экран и панели.
 import { ANIMALS, ANIMAL_BY_ID, CATS, ITEMS, RARITY, HIT_ZONES, TRACK_NAMES, MAX_PLAYERS, fmtKg, fmtCoins, fmtClock, dayPart, DAY_PARTS } from '../shared/data.js';
 import { LOC } from './loc/id.js';
-import { levelInfo, kitStats, rifleBars, chainStep, CHAIN, questText, questCount, questReward, trophyValue, bagValue, priceOf, MEDALS, WEATHER, antlerPoints } from '../shared/logic.js';
+import { levelInfo, kitStats, rifleBars, chainStep, CHAIN, questText, questCount, questReward, trophyValue, bagValue, priceOf, MEDALS, WEATHER, antlerPoints, ROLES, ROLE_NAME, orderText, orderCount, medalOf } from '../shared/logic.js';
 import { itemIcon, animalIcon, faceIcon, iconHooks } from './icons.js';
 import { heroes } from './hero.js';
 import { markColor } from './proto.js';
@@ -75,6 +75,7 @@ export class UI {
     iconHooks.ready = () => {
       // значки зверей дорисовались: обновить то, где они показаны
       if (this.panel === 'journal' || this.panel === 'trade' || this.panel === 'bag') this.rerender();
+      if (this.g.board) this.g.board.redraw();
       this.targetKey = '';
       // карточка трофея уже на экране с пустой картинкой — подставить готовую
       const pic = $('#trophy').querySelector('img[data-sp]');
@@ -121,15 +122,33 @@ export class UI {
     qbox.classList.remove('hidden');
     qbox.innerHTML = qs.map((q) => `<div class="q ${q.done ? 'done' : ''}"><i></i>${esc(questText(q))}<small>${esc(questCount(q))}</small></div>`).join('');
   }
+  /** Заказ егеря отряду: текст, счёт и сколько осталось. o — заказ с сервера или null; left — секунд до конца. */
+  order(o, left = 0) {
+    const box = $('#order');
+    if (!box) return;
+    if (!o) {
+      box.classList.add('hidden');
+      this.orderKey = '';
+      return;
+    }
+    const tail = o.done ? 'выполнено' : o.fail ? 'не успели' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+    const key = `${o.id}|${o.c}|${tail}`;
+    if (key === this.orderKey) return;
+    this.orderKey = key;
+    box.classList.remove('hidden');
+    box.classList.toggle('done', !!o.done);
+    box.classList.toggle('fail', !!o.fail);
+    box.innerHTML = `<span class="oi">${I.antl}</span><span>Заказ: ${esc(orderText(o))}<small>${esc(orderCount(o))}</small></span><b>${tail}</b>`;
+  }
   /** Отряд: [{ id, slot, name, look, me, hp, talk, voice, muted, dist, away }]. */
   setSquad(list) {
-    const key = list.map((r) => `${r.id}|${r.name}|${Math.round(r.hp / 4)}|${r.talk ? 1 : 0}|${r.voice ? 1 : 0}|${r.muted ? 1 : 0}|${r.away ? 1 : 0}|${r.dist == null ? '' : Math.round(r.dist / 10)}|${r.look && r.look.hero}`).join(';');
+    const key = list.map((r) => `${r.id}|${r.name}|${Math.round(r.hp / 4)}|${r.talk ? 1 : 0}|${r.voice ? 1 : 0}|${r.muted ? 1 : 0}|${r.away ? 1 : 0}|${r.dist == null ? '' : Math.round(r.dist / 10)}|${r.look && r.look.hero}|${r.role || ''}`).join(';');
     if (key === this.squadKey) return;
     this.squadKey = key;
     $('#squad').innerHTML = list.map((r) => {
       const c = markColor(r.slot);
       const face = faceIcon(r.look);
-      return `<div class="sq ${r.hp < 35 ? 'low' : ''} ${r.away ? 'out' : ''} ${r.talk ? 'talk' : ''}"><span class="av" style="color:${c}">${I.person}${face ? `<img src="${face}" alt="">` : ''}</span><span class="nm">${esc(r.name)}</span><span class="hp"><i style="width:${clamp(r.hp, 0, 100)}%"></i></span>${r.voice ? `<span class="mic" style="${r.muted ? 'opacity:.35' : ''}">${I.mic}</span>` : ''}${r.dist != null && !r.me ? `<span class="far">${Math.round(r.dist)} м</span>` : ''}</div>`;
+      return `<div class="sq ${r.hp < 35 ? 'low' : ''} ${r.away ? 'out' : ''} ${r.talk ? 'talk' : ''}"><span class="av" style="color:${c}">${I.person}${face ? `<img src="${face}" alt="">` : ''}</span><span class="nm">${esc(r.name)}${r.role ? `<span class="role">${r.role === 'drive' ? 'загонщик' : 'на номере'}</span>` : ''}</span><span class="hp"><i style="width:${clamp(r.hp, 0, 100)}%"></i></span>${r.voice ? `<span class="mic" style="${r.muted ? 'opacity:.35' : ''}">${I.mic}</span>` : ''}${r.dist != null && !r.me ? `<span class="far">${Math.round(r.dist)} м</span>` : ''}</div>`;
     }).join('');
   }
   setHints(html) {
@@ -658,7 +677,9 @@ export class UI {
   }
   renderPause() {
     const g = this.g;
-    const room = g.solo ? '' : `<div class="code"><span>Код отряда</span><b>${esc(g.code)}</b><span style="flex:1"></span><button class="btn sm" data-a="copy">Скопировать ссылку</button></div><div class="tnote">Отправьте ссылку друзьям — они появятся на кордоне. В отряде до ${MAX_PLAYERS} охотников.</div>`;
+    const role = g.profile.role || '';
+    const roles = g.solo ? '' : `<div class="tnote">Роль в отряде: загонщики стучат (H) и гонят зверя на стрелков; стрелок на номере стоит тихо — зверь замечает его позже. Зверь из загона засчитывается и загонщику.</div><div class="roles">${ROLES.map((r) => `<button class="btn sm ${r === role ? 'on' : ''}" data-a="role" data-p="${r}">${ROLE_NAME[r]}</button>`).join('')}</div>`;
+    const room = g.solo ? '' : `<div class="code"><span>Код отряда</span><b>${esc(g.code)}</b><span style="flex:1"></span><button class="btn sm" data-a="copy">Скопировать ссылку</button></div><div class="tnote">Отправьте ссылку друзьям — они появятся на кордоне. В отряде до ${MAX_PLAYERS} охотников.</div>${roles}`;
     this.frame('Привал', `<div class="pause">${room}
       <button class="btn pri" data-a="close">Продолжить охоту</button>
       <button class="btn" data-a="open" data-p="map">Карта долины</button>
@@ -752,7 +773,22 @@ export class UI {
     const g = this.g;
     const p = g.profile;
     const st = p.stats;
-    const tabs = `<div class="tabs"><button class="tab ${this.jtab === 'beasts' ? 'on' : ''}" data-a="jtab" data-p="beasts">Звери</button><button class="tab ${this.jtab === 'stats' ? 'on' : ''}" data-a="jtab" data-p="stats">Итоги</button></div>`;
+    const tabs = `<div class="tabs"><button class="tab ${this.jtab === 'beasts' ? 'on' : ''}" data-a="jtab" data-p="beasts">Звери</button><button class="tab ${this.jtab === 'records' ? 'on' : ''}" data-a="jtab" data-p="records">Рекорды долины</button><button class="tab ${this.jtab === 'stats' ? 'on' : ''}" data-a="jtab" data-p="stats">Итоги</button></div>`;
+    if (this.jtab === 'records') {
+      const R = g.recs();
+      const MC = ['', '#c98a4b', '#cfd6dc', '#f2c14e'];
+      const rows = !R.ok
+        ? '<div class="tnote">Нет связи с сервером — рекорды появятся, когда он ответит. Ваши лучшие трофеи уйдут туда сами.</div>'
+        : ANIMALS.map((a) => {
+            const list = R.list[a.id] || [];
+            const cells = list.length
+              ? list.map((r, i) => `<span class="rc ${r.name === p.name ? 'me' : ''}">${i + 1}. ${esc(r.name)} — ${fmtKg(r.w)}, оценка ${r.score}${r.medal ? ` <i style="display:inline-block;width:.7em;height:.7em;border-radius:50%;background:${MC[r.medal]}"></i>` : ''}</span>`).join('')
+              : '<span class="o">ещё никто</span>';
+            return `<div class="srow" style="align-items:flex-start"><span style="color:${RARITY[a.rar].color};min-width:9em">${a.name}</span><b class="val" style="display:flex;flex-direction:column;gap:.15em;text-align:right;font-weight:500">${cells}</b></div>`;
+          }).join('');
+      this.frame('Журнал охотника', `<div class="tnote">Три лучших трофея каждого вида у охотников этого сервера. Сервер на бесплатном плане засыпает, и рекорды собираются заново — из лучших трофеев, которые присылает игра каждого охотника.</div>${rows}`, { head: tabs, cls: 'mid' });
+      return;
+    }
     if (this.jtab === 'stats') {
       const acc = st.shots ? Math.round((st.hits / st.shots) * 100) : 0;
       const rows = [['Добыто зверей', st.kills], ['Чистых выстрелов', st.clean], ['Самый дальний выстрел', `${st.far} м`], ['Выстрелов', st.shots], ['Меткость', `${acc}%`], ['Медальных трофеев', st.medals], ['Легенд', st.legends], ['Прочитано следов', st.tracks], ['Высмотрено в бинокль', st.spotted], ['Отмечено для отряда', st.marks], ['Подманено быков', st.calls], ['Помощь отряду', st.assists], ['Сдано трофеев', st.sold], ['Заработано монет', fmtCoins(st.earned)], ['Заданий егеря', st.quests]];
@@ -843,12 +879,14 @@ export class UI {
       <h3>Клавиши</h3>
       <div class="keys">${k('W A S D', 'идти')}${k('Shift', 'бежать · в прицеле — задержать дыхание')}${k('C', 'красться')}${k('Пробел', 'прыжок')}
       ${k('1 2 3', 'карабин, бинокль, манок')}${k('G', 'колесо выбора (удерживать)')}${k('ЛКМ', 'выстрел · трубить в манок')}${k('ПКМ', 'прицел · бинокль к глазам')}
-      ${k('R', 'перезарядить')}${k('E', 'осмотреть след, забрать трофей, егерь, вышка')}${k('Q', 'отметка для отряда')}${k('Tab', 'карта долины')}
+      ${k('R', 'перезарядить')}${k('E', 'осмотреть след, забрать трофей, егерь, вышка')}${k('Q', 'отметка для отряда')}${k('H', 'стучать и гнать зверя (загон)')}${k('Tab', 'карта долины')}
       ${k('I', 'рюкзак')}${k('J', 'журнал')}${k('Enter', 'чат')}${k('V', 'голос')}${k('Esc', 'привал (меню)')}${k('F3', 'счётчик кадров')}</div>
+      <h3>Отряд</h3>
+      <p>В меню привала (<kbd>Esc</kbd>) выберите роль. <b>Загонщики</b> заходят за зверя и стучат (<kbd>H</kbd>): звери в восьмидесяти метрах уходят прочь — на <b>стрелков на номерах</b>, которые стоят не шевелясь (так зверь замечает их позже). Зверь, добытый из загона, засчитывается и загонщику — четверть цены и треть опыта. Когда в долине двое и больше, егерь даёт <b>общий заказ</b> с часами: награда каждому, кто в долине. Лучшие трофеи попадают в <b>рекорды долины</b> — они на доске у прилавка и в журнале.</p>
       <h3>Река</h3>
       <p>Рябинку можно перейти вброд в любом месте — по пояс, медленно и с плеском: зверь слышит издалека. Тише и быстрее — по мосту или через <b>Каменный брод</b>, где вода по щиколотку; там же переходит реку стадо. В озеро и в омут под водопадом зайти можно только по пояс.</p>
       <h3>Звери долины</h3>
-      <p>Маралы и маралухи пасутся в пади на заре и под вечер, днём уходят в лес и к водопою у брода. Косули держатся опушек, лиса мышкует в лугах, волки выходят в сумерках — раненый волк может броситься. <b>Царь-марал</b> появляется только на рассвете и на закате.</p></div>`, {
+      <p>Маралы и маралухи пасутся в пади на заре и под вечер, днём уходят в лес и к водопою у брода. Косули держатся опушек, лиса мышкует в лугах, волки выходят в сумерках — раненый волк может броситься. Заяц лежит в траве до последнего, глухарь на заре токует в бору — подходите, пока он «точит». На гону быки перекликаются и сходятся рогами: в схватке они почти не слышат. <b>Медведь</b> кормится в Северо-восточном бору и чует лучше всех — раненый или застигнутый вплотную бросается; <b>кабаны</b> ночью роют луг у Северного бора, раненый кабан тоже бросается. <b>Царь-марал</b> появляется только на рассвете и на закате.</p></div>`, {
       cls: 'mid', foot: `<button class="btn pri" data-a="${first ? 'close' : 'back'}">${first ? 'В долину' : 'Понятно'}</button>`
     });
   }
@@ -955,11 +993,12 @@ export class UI {
       case 'back': if (g.state === 'world' && this.popts && this.popts.from === 'pause') this.openPanel('pause'); else this.closePanel(); break;
       case 'leave': this.panel = null; g.leaveRoom(); break;
       case 'copy': g.copyLink(); break;
+      case 'role': g.setRole(t.dataset.p || ''); this.rerender(); break;
       case 'voice': g.toggleVoice(); break;
       case 'trade': this.trade = t.dataset.p; g.audio.ui(); this.rerender(); break;
       case 'cat': this.shop.cat = t.dataset.p; this.shop.id = null; g.audio.ui(); this.rerender(); break;
       case 'item': this.shop.id = t.dataset.id; g.audio.ui(); this.rerender(); break;
-      case 'jtab': this.jtab = t.dataset.p; g.audio.ui(); this.rerender(); break;
+      case 'jtab': this.jtab = t.dataset.p; if (this.jtab === 'records') g.records(); g.audio.ui(); this.rerender(); break;
       case 'buy': g.buy(t.dataset.id); break;
       case 'equip': g.equip(t.dataset.id); break;
       case 'sell': g.sell(Number(t.dataset.i)); break;

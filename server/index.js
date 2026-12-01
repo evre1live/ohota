@@ -13,7 +13,7 @@ import { Voice, bucket } from './voice.js';
 import { createApi } from './api.js';
 import { openStore, selfCheck } from './store.js';
 import { MAX_PLAYERS, HIT_ZONES, ITEMS, clockHours } from '../shared/data.js';
-import { weatherAt, windAt } from '../shared/logic.js';
+import { weatherAt, windAt, ROLES, DRIVE_COOL, makeOrder, orderEvent, addRecord, RECORDS_TOP } from '../shared/logic.js';
 import { cleanLoc, canHost, locOf } from '../shared/locations.js';
 import { Herd } from '../shared/herd.js';
 
@@ -73,7 +73,8 @@ function cleanCard(c) {
   }
   const str = (v, n) => String(v == null ? '' : v).slice(0, n);
   const name = str(c.name, 16).replace(/[\u0000-\u001f<>]/g, '').trim() || 'Охотник';
-  return { name, look: look || {}, rifle: str(c.rifle, 12), optic: str(c.optic, 12), call: str(c.call, 12), pack: str(c.pack, 12), lvl: Math.max(1, Math.min(99, Math.round(Number(c.lvl) || 1))) };
+  const role = ROLES.includes(c.role) ? c.role : '';
+  return { name, look: look || {}, rifle: str(c.rifle, 12), optic: str(c.optic, 12), call: str(c.call, 12), pack: str(c.pack, 12), lvl: Math.max(1, Math.min(99, Math.round(Number(c.lvl) || 1))), role };
 }
 function cleanState(a) {
   if (!Array.isArray(a) || a.length > 20) return null;
@@ -100,6 +101,11 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
   // taken — коды, оставшиеся в базе от прошлого запуска, restored — сколько комнат вернули из базы
   const keep = { dirty: new Set(), timer: null, chain: Promise.resolve(), loading: new Map(), miss: new Map(), taken: new Set(), restored: 0, failed: 0 };
   const started = Date.now();
+  // рекорды долины: по виду — три лучших трофея. Пополняются трофеями отрядов и лучшими трофеями охотников, которые
+  // присылает игра при входе в долину (POST /records). Базы на бесплатном плане нет — рекорды живут, пока жив сервер,
+  // и после сна собираются заново из того, что пришлют охотники.
+  const records = {};
+  let recordsAt = 0;
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://local');
@@ -110,6 +116,7 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
       res.end(JSON.stringify({ ok: true, rooms: rooms.size, players, db: !!db.store, up: Math.round((Date.now() - started) / 1000), restored: keep.restored }));
       return;
     }
+    if (url.pathname === '/records') return recordsHttp(req, res);
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/' || !path.extname(rel)) rel = '/index.html';
@@ -173,6 +180,70 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
   const voice = new Voice({ sendJson: send, sockets });
 
   const pub = (p) => ({ id: p.id, slot: p.slot, card: p.card, mode: p.mode, st: p.st });
+  /** GET — рекорды; POST { name, list: [{ sp, w, score, medal }] } — лучшие трофеи охотника (не больше 4 КБ). */
+  function recordsHttp(req, res) {
+    const out = () => {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ list: records, at: recordsAt }));
+    };
+    if (req.method === 'GET') return out();
+    if (req.method !== 'POST') {
+      res.writeHead(405);
+      return res.end();
+    }
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+      if (body.length > 4096) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        const m = JSON.parse(body);
+        const list = Array.isArray(m && m.list) ? m.list.slice(0, 12) : [];
+        for (const r of list) if (addRecord(records, { sp: r && r.sp, name: m.name, w: r && r.w, score: r && r.score, medal: r && r.medal }, now())) recordsAt = now();
+      } catch {
+        /* мусор — просто отдаём рекорды */
+      }
+      out();
+    });
+  }
+  // ───── заказы егеря отряду ─────
+  /** Заказ — как его видят игроки: сколько осталось секунд, без внутренних часов сервера. */
+  const pubOrder = (o) => o && { id: o.id, k: o.k, sp: o.sp, n: o.n, c: o.c, coins: o.coins, xp: o.xp, min: o.min, left: Math.max(0, Math.round((o.until - now()) / 1000)), done: !!o.done, fail: !!o.fail };
+  function orderTick(room, hunters) {
+    const o = room.order;
+    if (o && !o.done && now() > o.until) {
+      o.fail = true;
+      broadcast(room, { t: 'order', o: pubOrder(o) });
+      room.order = null;
+      room.orderNext = now() + 60 * 1000;
+      return;
+    }
+    // заказ выдаётся, когда в долине двое и больше: первый — через 20 секунд, как отряд собрался
+    if (!o && hunters >= 2 && !room.orderNext) room.orderNext = now() + 20 * 1000;
+    if (!o && hunters >= 2 && now() >= room.orderNext) {
+      const n = (room.orderN = (room.orderN || 0) + 1);
+      room.order = makeOrder(room.seed, n);
+      room.order.until = now() + room.order.min * 60 * 1000;
+      broadcast(room, { t: 'order', o: pubOrder(room.order), fresh: true });
+    }
+  }
+  /** Трофей взят в комнате: рекорды долины и заказ отряда. */
+  function onTrophy(room, p, tr) {
+    const place = addRecord(records, { sp: tr.sp, name: tr.by || p.card.name, w: tr.w, score: tr.score, medal: tr.medal }, now());
+    if (place) {
+      recordsAt = now();
+      broadcast(room, { t: 'record', sp: tr.sp, name: tr.by || p.card.name, w: tr.w, score: tr.score, place, of: RECORDS_TOP });
+    }
+    const o = room.order;
+    if (o && orderEvent(o, tr)) {
+      broadcast(room, { t: 'order', o: pubOrder(o) });
+      if (o.done) {
+        room.order = null;
+        room.orderNext = now() + 90 * 1000;
+      }
+    }
+  }
   function broadcast(room, msg, except = null) {
     const raw = JSON.stringify(msg);
     for (const p of room.players.values()) if (p.ws && p.ws !== except && p.ws.readyState === 1) p.ws.send(raw);
@@ -360,6 +431,7 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
     });
     p.trackSeq = 0; // следы долины вошедший получит заново
     send(ws, { t: 'vroster', list: voice.roster(room.code) });
+    if (room.order) send(ws, { t: 'order', o: pubOrder(room.order) });
     broadcast(room, { t: 'in', p: pub(p), back }, ws);
   }
   // ───── звери долины: одно стадо на отряд, ведёт его сервер ─────
@@ -393,6 +465,7 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
   };
   function herdTick(room) {
     const list = hunters(room);
+    orderTick(room, list.length);
     if (!list.length) {
       room.herdAt = now(); // в долине никого — звери ждут
       return;
@@ -549,12 +622,19 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
         } else if (msg.a === 'call') {
           const call = ITEMS[p.card.call] && ITEMS[p.card.call].cat === 'call' ? p.card.call : 'call1';
           h.call(p.st[0], p.st[2], call, p.id);
+        } else if (msg.a === 'drive') {
+          // загонщик стучит — не чаще раза в DRIVE_COOL секунд
+          if (now() - (p.driveAt || 0) < DRIVE_COOL * 1000 - 300) return;
+          p.driveAt = now();
+          h.drive(p.st[0], p.st[2], p.id);
         } else if (msg.a === 'take') {
           h.players = hunters(room);
           const an = h.byId.get(id);
           // трофей берут, стоя рядом с тушей
           const near = an && Math.hypot(an.x - p.st[0], an.z - p.st[2]) < 8;
-          send(ws, { t: 'took', id, tr: near ? h.take(id, p.id, p.card.name) : null });
+          const tr = near ? h.take(id, p.id, p.card.name) : null;
+          send(ws, { t: 'took', id, tr });
+          if (tr) onTrophy(room, p, tr);
         }
         return;
       }

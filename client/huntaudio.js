@@ -290,6 +290,30 @@ A.clash = function (vol, pan = 0, delay = 0) {
   this.nz(out, { dur: 0.05, type: 'bandpass', f0: rnd(1900, 2400), f1: 1100, q: 3, vol: 0.55, attack: 0.001, delay: t2 });
   this.nz(out, { dur: rnd(0.25, 0.45), type: 'bandpass', f0: 2800, f1: 1500, q: 1.2, vol: 0.1, attack: 0.03, delay: t2 + 0.04 });
 };
+/**
+ * Загонщик: стук палки по стволу (запись удара по дереву, по-разному высоко) и протяжный крик «ай-ай!».
+ * mine — стучим сами: громко, по центру и без задержки.
+ */
+A.drive = function (vol, pan = 0, delay = 0, mine = false) {
+  if (!this.ctx || vol < 0.03) return;
+  const lp = 900 + 6500 * vol * vol;
+  let t = delay;
+  for (let i = 0; i < 5; i++) {
+    if (!this.one('hit_tree', { vol: vol * (mine ? 0.55 : 0.8), rate: rnd(0.8, 1.25), pan: mine ? rnd(-0.15, 0.15) : pan, delay: t, lp })) {
+      const out = this.via(vol * 0.6, pan, lp);
+      this.nz(out, { dur: 0.06, type: 'bandpass', f0: 1400, f1: 700, q: 2, vol: 0.7, attack: 0.001, delay: t });
+    }
+    t += i === 1 ? 0.32 : rnd(0.16, 0.24);
+  }
+  // крик: два-три гласных «а-ай» с подъёмом тона
+  const out = this.via(vol * (mine ? 0.45 : 0.7), pan, lp);
+  const k = rnd(0.9, 1.15);
+  for (let j = 0; j < 2; j++) {
+    const at = t + 0.12 + j * 0.62;
+    this.voice(out, { type: 'sawtooth', band: 900, q: 2.2, harm: 0.3, vib: 8, vibHz: 6, delay: at, pitch: [[0, 260 * k], [0.12, 330 * k], [0.42, 300 * k]], amp: [[0.03, 0.22], [0.3, 0.2], [0.48, 0.0001]] });
+    this.voice(out, { type: 'triangle', band: 2400, q: 3, delay: at, pitch: [[0, 780 * k], [0.12, 990 * k], [0.42, 900 * k]], amp: [[0.03, 0.06], [0.3, 0.05], [0.48, 0.0001]] });
+  }
+};
 /** Медведь: низкий рык (запись волчьего рыка, замедленная) — встревожен или уходит. */
 A.bear = function (vol, pan = 0, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
