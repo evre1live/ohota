@@ -1,5 +1,7 @@
-// Природа и постройки «Рябинового кряжа»: осенний лес по долине и склонам, валуны и скалы, кордон егеря,
-// мост через Рябинку и дозорная вышка на отроге.
+// Природа и постройки локации. «Рябиновый кряж»: осенний лес по долине и склонам, валуны и скалы, кордон егеря,
+// мост через Рябинку и дозорная вышка на отроге. «Таёжная падь» (HAS.taiga): зимняя тайга — ельник и кедры, голые
+// берёзы, сухостой в гари, ерник и ивняк, Каменные столбы на сопке, зимовье с поленницей и лабаз у солонца.
+// Рельеф и места берутся из модуля страницы (terrain.js), поэтому сруб, вышка и россыпь камней — общие.
 //
 // Деревья, кусты и камни — записи в ENV (envmodels.js): по ним встают готовые модели набора (kit.js).
 // Лес на дальних склонах — дешёвые «ёлочки» и комки листвы одним куском; мост и вышка — доски и брёвна из кода
@@ -11,9 +13,9 @@ import { farSpruce, farCrown } from '../flora.js';
 import { rng, sstep, TAU, fbm2, shade } from '../util.js';
 import { spot01 } from '../scatter.js';
 import {
-  CORDON, MEADOW, LAKE, FORD, BRIDGE, TOWER, POOL, FALL, DECK_Y, RIVER, CAMPFIRE,
-  groundH, valleyD, lakeD, riverD, riverW, fordK, trailD, woodK, slopeAt, addBlock, addBox, cordonAt
-} from './ridge.js';
+  CORDON, MEADOW, LAKE, FORD, BRIDGE, TOWER, POOL, FALL, DECK_Y, RIVER, CAMPFIRE, HAS, LOOKOUT, STOLBY, LICK, BURN, SPRING,
+  groundH, valleyD, lakeD, riverD, riverW, fordK, trailD, woodK, burnK, iceK, slopeAt, addBlock, addBox, cordonAt
+} from '../terrain.js';
 
 const flat = (x, z, k = 0.62) => slopeAt(x, z, 1.2) < k;
 /** Камни, вокруг которых на воде кольца пены: [x, z, поперечник]. */
@@ -21,8 +23,68 @@ export const FOAM_ROCKS = [];
 /** Постройки, о которых знает игра: откуда поднимаются на вышку, где прилавок егеря. */
 export const SITES = { ladder: null, stall: null, vendor: null, sign: null };
 
+// ── зимняя тайга: ельник и кедры, голые берёзы, сухостой в гари, ерник по поляне и ивняк по берегам ──
+function buildTaigaForest() {
+  const r = rng(702110);
+  const F = ENV.flora;
+  let n = 0;
+  const trunk = (x, z, s, k) => addBlock(x, z, Math.max(0.24, s * k));
+  for (let i = 0; i < 90000 && n < 2300; i++) {
+    const x = -286 + r() * 572;
+    const z = -292 + r() * 560;
+    const dv = valleyD(x, z);
+    if (dv > 16) continue;
+    const wd = woodK(x, z);
+    const bk = burnK(x, z);
+    // в гари — сухостой стоит редко, но стоит; на ерник и по берегам — редкие берёзки и ёлочки
+    const snagHere = bk > 0.3 && r() < 0.14 * bk;
+    const lone = !snagHere && wd < 0.05 && r() < 0.01;
+    if (!snagHere && !lone && r() > wd * 0.46) continue;
+    const y = groundH(x, z);
+    if (y < 0.9 || iceK(x, z) > 0.05 || !flat(x, z, 0.8)) continue;
+    const u = r();
+    const big = 0.85 + r() * 0.5;
+    const ry = spot01(x, z, 3) * TAU;
+    if (snagHere) {
+      if (u < 0.72) F['env-oak'].push({ x, y: y - 0.2, z, s: (7 + r() * 6) * big, ry }), trunk(x, z, 8 * big, 0.03);
+      else F['env-birch'].push({ x, y: y - 0.15, z, s: (4 + r() * 3) * big, ry }), trunk(x, z, 5 * big, 0.03);
+    } else if (lone) {
+      if (u < 0.6) F['env-birch'].push({ x, y: y - 0.15, z, s: 8 * big, ry }), trunk(x, z, 8 * big, 0.03);
+      else F['env-pine'].push({ x, y: y - 0.25, z, s: (5 + r() * 4) * big, ry }), trunk(x, z, 7 * big, 0.027);
+    } else {
+      // ельник у стен и пятнами по дну, кедры на увалах, берёзы — по опушкам и в распадках
+      const edge = wd < 0.55;
+      if (u < (edge ? 0.5 : 0.66)) F['env-pine'].push({ x, y: y - 0.25, z, s: (12 + r() * 8) * big, ry }), trunk(x, z, 15 * big, 0.027);
+      else if (u < (edge ? 0.68 : 0.88)) F['env-palm'].push({ x, y: y - 0.25, z, s: (14 + r() * 6) * big, ry }), trunk(x, z, 15 * big, 0.027);
+      else if (u < 0.96) F['env-birch'].push({ x, y: y - 0.15, z, s: (9 + r() * 4) * big, ry }), trunk(x, z, 10 * big, 0.028);
+      else F['env-oak'].push({ x, y: y - 0.2, z, s: (8 + r() * 5) * big, ry }), trunk(x, z, 9 * big, 0.03);
+    }
+    n++;
+  }
+  // ерник и ивняк: кусты по поляне, по берегам Студёной и озера, у солонца
+  let b = 0;
+  for (let i = 0; i < 60000 && b < 900; i++) {
+    const x = -280 + r() * 560;
+    const z = -286 + r() * 548;
+    if (valleyD(x, z) > 4) continue;
+    const dm = Math.hypot(x - MEADOW.x, z - MEADOW.z);
+    const shore = Math.min(riverD(x, z) - riverW(x, z), -lakeD(x, z));
+    const yern = dm < MEADOW.r * 0.95 && r() < 0.32 * (0.6 + 0.6 * fbm2(x * 0.05, z * 0.05, 2));
+    const byWater = shore > 1.5 && shore < 9 && r() < 0.3;
+    const edge = woodK(x, z) > 0.04 && woodK(x, z) < 0.5 && r() < 0.12;
+    if (!yern && !byWater && !edge) continue;
+    if (trailD(x, z) < 2.6 || Math.hypot(x - CORDON.x, z - CORDON.z) < CORDON.r + 3) continue;
+    const y = groundH(x, z);
+    if (y < 0.5 || iceK(x, z) > 0.05 || !flat(x, z, 0.7)) continue;
+    F['env-bush'].push({ x, y: y - 0.1, z, s: (yern ? 1.3 : 2.0) + r() * (yern ? 1.2 : 1.8), ry: r() * TAU });
+    b++;
+  }
+  return n + b;
+}
+
 // ── лес долины ──
 function buildForest() {
+  if (HAS.taiga) return buildTaigaForest();
   const r = rng(301130);
   const F = ENV.flora;
   let n = 0;
@@ -83,8 +145,11 @@ function buildSlopes(scene) {
   const B = new Batch();
   B.far = true;
   const r = rng(301131);
-  const GOLD = ['#e0a22a', '#d98f1f', '#f0b93a'];
-  const FIRE = ['#d9662a', '#e08a2a', '#c94f2a', '#f0b23a', '#e6c23f'];
+  // зимой: тёмный ельник, серо-бурые голые лиственницы и сизые берёзовые колки (снег на них кладёт шейдер)
+  const winter = !!HAS.taiga;
+  const GOLD = winter ? ['#6f6559', '#7a6e60', '#66605a'] : ['#e0a22a', '#d98f1f', '#f0b93a'];
+  const FIRE = winter ? ['#8c8882', '#9a948c', '#827d78'] : ['#d9662a', '#e08a2a', '#c94f2a', '#f0b23a', '#e6c23f'];
+  const SPRUCE = winter ? ['#24503a', '#204a35', '#2a573f'] : undefined;
   let n = 0;
   for (let i = 0; i < 90000 && n < 5200; i++) {
     const x = -560 + r() * 1120;
@@ -101,20 +166,93 @@ function buildSlopes(scene) {
     const u = r();
     // выше — ельник, ниже и по распадкам — золото лиственниц и пёстрые берёзы с осинами
     const low = 1 - sstep(20, 62, y);
-    if (u < 0.5 + 0.3 * (1 - low)) farSpruce(S, { x, y: y - 0.4, z, h }, r, -0.16 + r() * 0.12);
+    if (u < (winter ? 0.66 : 0.5) + 0.3 * (1 - low)) farSpruce(S, { x, y: y - 0.4, z, h }, r, -0.16 + r() * 0.12, SPRUCE);
     else if (u < 0.78) farSpruce(S, { x, y: y - 0.4, z, h: h * 0.95 }, r, r() * 0.1, GOLD);
     else if (Math.abs(groundH(x + 3, z) - y) < 2.2 && Math.abs(groundH(x, z + 3) - y) < 2.2) farCrown(S, { x, y: y - 0.5, z, h: h * 0.62 }, r, FIRE);
     else farSpruce(S, { x, y: y - 0.4, z, h: h * 0.9 }, r, r() * 0.1, GOLD);
     n++;
   }
   const m = B.build(BATCH_MAT, false);
-  m.name = 'ridge-far-forest';
+  m.name = winter ? 'taiga-far-forest' : 'ridge-far-forest';
   scene.add(m);
   return n;
 }
 
+// ── камни тайги: валуны по берегам (вмёрзшие в лёд — у кромки), Каменные столбы с осыпью, валуны по пади ──
+function buildTaigaStones() {
+  const r = rng(702112);
+  const rock = (as, x, y, z, w, h, d, tilt = true) => ENV.rocks[as].push({ x, y, z, w, h, d, ry: spot01(x, z, 4) * TAU, tilt });
+  // Каменные столбы: гранитные останцы — высокие модели (fit подбирает «столб»), у подножия — осыпь
+  for (const [x, z, w, h] of STOLBY) {
+    const g = groundH(x, z);
+    rock('env-rock3', x, g - h * 0.06, z, w, h, w * (0.85 + r() * 0.3), false);
+    for (let k = 0; k < 9; k++) {
+      const a = r() * TAU, d = w * (0.55 + r() * 0.9);
+      const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      const s = 0.6 + r() * r() * 2.6;
+      rock('env-rock1', px, groundH(px, pz) - s * 0.3, pz, s * 1.35, s * 0.8, s * 1.15);
+      if (s > 1.3) addBlock(px, pz, s * 0.5);
+    }
+  }
+  // глыбы по склонам сопки
+  for (let i = 0; i < 40; i++) {
+    const a = r() * TAU, d = 14 + r() * LOOKOUT.r;
+    const x = LOOKOUT.x + Math.cos(a) * d, z = LOOKOUT.z + Math.sin(a) * d;
+    if (trailD(x, z) < 4 || STOLBY.some(([sx, sz, w]) => Math.hypot(x - sx, z - sz) < w)) continue;
+    const s = 1.2 + r() * 2.4;
+    rock('env-rock1', x, groundH(x, z) - s * 0.3, z, s * 1.35, s * (0.75 + r() * 0.3), s * 1.15);
+    addBlock(x, z, s * 0.5);
+  }
+  // берега реки и озера: валуны на кромке и вмёрзшие в лёд у берега
+  for (let i = 3; i < RIVER.length - 2; i += 1) {
+    const [cx, cz] = RIVER[i];
+    for (let k = 0; k < 2; k++) {
+      if (r() < 0.5) continue;
+      const side = r() < 0.5 ? -1 : 1;
+      const [nx, nz] = RIVER[i + 1];
+      const tl = Math.hypot(nx - cx, nz - cz) || 1;
+      const px = -(nz - cz) / tl, pz = (nx - cx) / tl;
+      const off = side * (riverW(cx, cz) * (1.08 + r() * 0.5));
+      const x = cx + px * off + (r() - 0.5) * 4, z = cz + pz * off + (r() - 0.5) * 4;
+      if (Math.hypot(x - SPRING.x, z - SPRING.z) < SPRING.r + 2) continue;
+      const s = 0.5 + r() * r() * 2.0;
+      rock('env-rock1', x, groundH(x, z) - s * 0.32, z, s * 1.35, s * 0.8, s * 1.1);
+      if (s > 1.2) addBlock(x, z, s * 0.5);
+    }
+  }
+  for (let i = 0; i < 46; i++) {
+    const a = r() * TAU;
+    const x = LAKE.x + Math.cos(a) * LAKE.r * (0.96 + r() * 0.2), z = LAKE.z + Math.sin(a) * LAKE.r * (0.96 + r() * 0.2);
+    const ld = lakeD(x, z);
+    if (ld > -0.5 || ld < -6) continue; // на лёд камни не кладём — только на берег
+    const s = 0.5 + r() * r() * 2.2;
+    rock('env-rock1', x, groundH(x, z) - s * 0.28, z, s * 1.3, s * 0.8, s * 1.1);
+    if (s > 1.3) addBlock(x, z, s * 0.5);
+  }
+  // у Тёплого ключа — тёмные мокрые камни вокруг полыньи
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + r() * 0.4, d = SPRING.r + 0.6 + r() * 2.2;
+    const x = SPRING.x + Math.cos(a) * d, z = SPRING.z + Math.sin(a) * d;
+    const s = 0.5 + r() * 1.1;
+    rock('env-rock1', x, groundH(x, z) - s * 0.3, z, s * 1.4, s * 0.7, s * 1.2);
+  }
+  // валуны по пади
+  for (let i = 0, n = 0; i < 6000 && n < 150; i++) {
+    const x = -270 + r() * 540, z = -270 + r() * 520;
+    if (valleyD(x, z) > 2 || trailD(x, z) < 3.2 || iceK(x, z) > 0.05) continue;
+    if (Math.hypot(x - CORDON.x, z - CORDON.z) < CORDON.r + 4 || Math.hypot(x - LICK.x, z - LICK.z) < LICK.r + 4) continue;
+    const g = groundH(x, z);
+    if (g < 0.8 || !flat(x, z, 0.8)) continue;
+    const s = 0.6 + r() * r() * 2.6;
+    rock('env-rock1', x, g - s * 0.3, z, s * 1.35, s * 0.8, s * 1.15);
+    if (s > 1.1) addBlock(x, z, s * 0.52);
+    n++;
+  }
+}
+
 // ── камни ──
 function buildStones() {
+  if (HAS.taiga) return buildTaigaStones();
   const r = rng(301132);
   const rock = (as, x, y, z, w, h, d, tilt = true) => ENV.rocks[as].push({ x, y, z, w, h, d, ry: spot01(x, z, 4) * TAU, tilt });
   // вдоль реки: окатанные валуны на кромке и в воде
@@ -340,6 +478,22 @@ function buildTower(B, scene) {
   void scene;
 }
 
+/** Солонец: вытоптанная прогалина, колода с солью и пара вкопанных пней-«лизунцов». */
+function buildLick(B) {
+  const r = rng(702114);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + r() * 0.6, d = 1.4 + r() * 3.2;
+    const x = LICK.x + Math.cos(a) * d, z = LICK.z + Math.sin(a) * d;
+    const g = groundH(x, z);
+    B.add(G.cyl(8, 0.9, 1), '#8f6a48', M(x, g + 0.3, z, 0.42, 0.62 + r() * 0.3, 0.42), { mat: 1, grad: [0.75, 1.02] });
+    // соль сверху — белёсая корка
+    B.add(G.cyl(8), '#e8e4da', M(x, g + 0.64 + r() * 0.05, z, 0.38, 0.06, 0.38), { mat: 0 });
+    addBlock(x, z, 0.25);
+  }
+  // колода-корыто
+  B.add(G.box(), '#86623f', M(LICK.x + 2.2, groundH(LICK.x + 2.2, LICK.z - 1.4) + 0.2, LICK.z - 1.4, 2.2, 0.36, 0.5, 0, 0.6, 0), { mat: 1 });
+}
+
 function buildCordon(B) {
   const y = CORDON.y;
   const ry = CORDON.ry;
@@ -374,9 +528,30 @@ function buildCordon(B) {
   put('kit-stool', 10.7, -8.9, 0.52, 1.9);
   put('kit-bench', 9.6, -10.1, 2.2, 0.25);
   addBlock(tx, tz, 1.0);
-  // телега у торца
-  const [wx, wz] = put('kit-wagon', -1.5, 10.5, 4.2, 0.35);
-  addBlock(wx, wz, 1.5);
+  if (!HAS.taiga) {
+    // телега у торца
+    const [wx, wz] = put('kit-wagon', -1.5, 10.5, 4.2, 0.35);
+    addBlock(wx, wz, 1.5);
+  } else {
+    // зимой у торца — поленница под навесом из жердей и колода с топором
+    const r = rng(702113);
+    const [cx, cz] = cordonAt(-0.8, 9.2);
+    const g = groundH(cx, cz);
+    const fx = -Math.sin(ry), fz = -Math.cos(ry);
+    for (let row = 0; row < 6; row++)
+      for (let k = 0; k < 15; k++) {
+        const along = (k - 7) * 0.24 + (row % 2) * 0.12;
+        const x = cx + fx * along, z = cz + fz * along;
+        const c = shade(['#b88a5c', '#a87a4e', '#c4986a'][Math.floor(r() * 3)], (r() - 0.5) * 0.1);
+        B.add(G.cyl(7), c, M(x, g + 0.14 + row * 0.21, z, 0.22, 1.1 + (r() - 0.5) * 0.12, 0.22, Math.PI / 2, ry + Math.PI / 2, 0), { mat: 1 });
+      }
+    for (const e of [-1, 1]) B.add(G.box(), WOOD_D, M(cx + fx * e * 1.95, g + 0.9, cz + fz * e * 1.95, 0.12, 1.8, 0.12, 0, ry, 0), { mat: 1 });
+    beam(B, [cx - fx * 2.1, g + 1.62, cz - fz * 2.1], [cx + fx * 2.1, g + 1.62, cz + fz * 2.1], 0.1, WOOD_D);
+    addBox(cx, cz, 2.0, 0.7, ry);
+    const [kx, kz] = cordonAt(3.2, 12.4);
+    B.add(G.cyl(9), '#9a7650', M(kx, groundH(kx, kz) + 0.32, kz, 0.62, 0.64, 0.62), { mat: 1 });
+    addBlock(kx, kz, 0.35);
+  }
   // костёр с брёвнами-лавками
   ENV.singles.push({ id: 'env-campfire', key: 'campfire', x: CAMPFIRE.x, y: groundH(CAMPFIRE.x, CAMPFIRE.z), z: CAMPFIRE.z, s: 1.9, ry: 0.4, fire: [0, 0.16, 0], block: 0.9 });
   for (const a of [0.5, 2.5, 4.4]) {
@@ -416,17 +591,18 @@ function buildCordon(B) {
   }
 }
 
-/** Вся природа и постройки долины. Возвращает меш построек из кода. */
+/** Вся природа и постройки долины (той локации, что строится на странице). Возвращает меш построек из кода. */
 export function buildRidgeNature(scene) {
   const trees = buildForest();
   const far = buildSlopes(scene);
   buildStones();
   const B = new Batch();
-  buildBridge(B);
+  if (!HAS.taiga) buildBridge(B);
   buildTower(B, scene);
   buildCordon(B);
+  if (HAS.taiga) buildLick(B);
   const m = B.build();
-  m.name = 'ridge-built';
+  m.name = HAS.taiga ? 'taiga-built' : 'ridge-built';
   scene.add(m);
   return { trees, far };
 }

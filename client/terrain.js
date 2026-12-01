@@ -1,9 +1,11 @@
 // Рельеф локации: высота земли и дна, настилы, где можно ходить. Сам рельеф живёт в модуле локации (loc/ridge.js —
-// «Рябиновый кряж», математика общая с сервером: shared/ridge.js); здесь он отдаётся под именами, которые спрашивает
+// «Рябиновый кряж», loc/taiga.js — «Таёжная падь»; математика общая с сервером: shared/<id>.js); здесь он отдаётся под именами, которые спрашивает
 // остальная игра. Чего на локации нет (моря, причалов, маяка), стоит далеко за краем мира и выключено флагами HAS.
 import * as ridge from './loc/ridge.js';
+import * as taiga from './loc/taiga.js';
+import { LOC_ID } from './loc/id.js';
 
-const T = ridge;
+const T = LOC_ID === 'taiga' ? taiga : ridge;
 
 export const HAS = T.HAS;
 export const DECK_Y = T.DECK_Y;
@@ -62,3 +64,11 @@ export const WHALE_WAY = T.WHALE_WAY || null;
 export const AREAS = T.AREAS;
 export const { VALLEY, CORDON, MEADOW, LAKE, LOOKOUT, FORD, BRIDGE, TOWER, POOL, FALL, RIVER, TRAILS, PLACES, SPAWNS, addBlock, addBox, cordonAt, slopeAt, valleyD, lakeD, riverD, riverW, fordK, trailD, woodK, placeAt } = T;
 export const areaAt = T.areaAt;
+/** Зимняя локация: лёд на реке и озере (их нет — у кряжа). */
+export const ICE_Y = T.ICE_Y ?? null;
+export const iceK = T.iceK || (() => 0);
+export const burnK = T.burnK || (() => 0);
+export const SPRING = T.SPRING || null;
+export const LICK = T.LICK || null;
+export const BURN = T.BURN || null;
+export const STOLBY = T.STOLBY || [];

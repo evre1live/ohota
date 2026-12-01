@@ -2,6 +2,12 @@
 // Один холст 1280×640 на деревянном щите с козырьком; перерисовывается, когда меняется журнал или приходят рекорды.
 import * as THREE from 'three';
 import { ANIMALS, RARITY } from '../shared/data.js';
+import { landOf } from '../shared/lands.js';
+import { LOC_ID, LOC } from './loc/id.js';
+
+// на доске — звери этой локации (у кряжа их десять, у пади — восемь), в порядке общего списка
+const HERE = new Set(landOf(LOC_ID).HERDS.flatMap((h) => h.list));
+const SPECIES = ANIMALS.filter((a) => HERE.has(a.id)).slice(0, 10);
 import { medalOf } from '../shared/logic.js';
 import { animalIcon } from './icons.js';
 import { cordonAt, groundH } from './terrain.js';
@@ -85,13 +91,13 @@ export class Board {
     c.fillStyle = '#1f150d';
     c.fillRect(W / 2 - 3, 24, 6, H - 48);
     c.textBaseline = 'middle';
-    // ── свои трофеи: 10 видов, сетка 5 × 2 ──
+    // ── свои трофеи: звери локации, сетка 5 × 2 ──
     c.fillStyle = '#f1e4c8';
     c.font = `600 40px ${DISP}`;
     c.textAlign = 'center';
     c.fillText('МОИ ТРОФЕИ', W / 4, 56);
     const J = profile.journal || {};
-    ANIMALS.slice(0, 10).forEach((a, i) => {
+    SPECIES.forEach((a, i) => {
       const cx = 30 + (i % 5) * 118 + 59, cy = 110 + Math.floor(i / 5) * 262;
       const j = J[a.id];
       const got = j && j.n;
@@ -127,17 +133,17 @@ export class Board {
     c.textAlign = 'center';
     c.fillStyle = '#f1e4c8';
     c.font = `600 40px ${DISP}`;
-    c.fillText('РЕКОРДЫ ДОЛИНЫ', (W * 3) / 4, 56);
+    c.fillText((LOC.say.top || 'Рекорды долины').toUpperCase(), (W * 3) / 4, 56);
     const list = (recs && recs.list) || {};
     if (!recs || !recs.ok) {
       c.font = `400 24px ${BODY}`;
       c.fillStyle = 'rgba(241,228,200,.7)';
-      c.fillText('Нет связи с кордоном —', (W * 3) / 4, 300);
+      c.fillText(LOC_ID === 'taiga' ? 'Нет связи с зимовьем —' : 'Нет связи с кордоном —', (W * 3) / 4, 300);
       c.fillText('рекорды появятся, когда сервер ответит', (W * 3) / 4, 334);
       this.tex.needsUpdate = true;
       return;
     }
-    ANIMALS.slice(0, 10).forEach((a, i) => {
+    SPECIES.forEach((a, i) => {
       const y = 116 + i * 51;
       const top = (list[a.id] || [])[0];
       c.textAlign = 'left';

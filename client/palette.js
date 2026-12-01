@@ -126,6 +126,20 @@ export const PALETTES = {
     fog: { near: 120, far: 1500 }
   },
 
+  // «Таёжная падь»: зима — низкое холодное солнце, бледно-голубое небо, розово-золотые зори, синие тени на снегу;
+  // снизу на всё ложится яркий холодный отсвет снега
+  winter: {
+    name: 'Таёжная падь',
+    tone: { sat: 1.16, vib: 0.1, con: 1.08, toe: 0.66, sh: [0.88, 0.97, 1.14], hi: [1.05, 1.0, 0.95] },
+    keys: vary(DAY, {
+      zen: [0.01, 0.82, 0.97], hor: [0.02, 0.62, 1.04], sun: [-0.01, 0.82, 1.0], sunI: 0.86, hemiS: [0.02, 0.78, 1.02], hemiG: [0.45, 0.22, 1.3], hemiI: 1.1,
+      fog: [0.03, 0.55, 1.05], wS: [0.03, 0.4, 0.5], wD: [0.0, 0.5, 0.42], cloud: [0.02, 0.6, 1.0]
+    }),
+    water: { clear: 0.085, pathMin: 0.36, fres: 0.74, net: 0.2, deepAt: 9, netDeep: 0.8, netTint: 0.55, seaDeep: 0.4, bedNet: 0.4, bedTint: 0.5, bedFog: 0.06, bedDeep: 0.66, moonPath: [4, 42], edge: 0.6, surf: [0.25, 0.6] },
+    post: { bloom: 0.15, thr: 1.0, vig: 0.3 },
+    fog: { near: 110, far: 1300 }
+  },
+
   pastel: {
     name: 'Пастель',
     tone: { sat: 1.12, vib: 0.14, con: 0.98, toe: 0.3, sh: [0.97, 1.0, 1.05], hi: [1.03, 1.0, 0.96] },
@@ -155,7 +169,7 @@ export const PALETTES = {
 /** Палитра игры. Остальные наборы — для сравнения: ?pal=now (как было до этапа 20), ?pal=pastel, ?pal=cinema. */
 export const DEFAULT_PALETTE = 'autumn';
 /** У локации может быть своя палитра (иначе — палитра игры). */
-export const LOC_PALETTE = { ridge: 'autumn' };
+export const LOC_PALETTE = { ridge: 'autumn', taiga: 'winter' };
 const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('pal') : null;
 /** Действующая палитра. Поля меняются на месте (usePalette), поэтому читать их нужно в момент использования. */
 export const PAL = { id: '' };

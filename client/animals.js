@@ -8,6 +8,8 @@ import { dressBeast } from './coat.js';
 import { groundH, riverD, lakeD } from './terrain.js';
 import { ANIMALS, ANIMAL_BY_ID } from '../shared/data.js';
 import { ST, AF } from '../shared/herd.js';
+import { landOf } from '../shared/lands.js';
+import { LOC_ID, LOC } from './loc/id.js';
 import { clamp, damp, angDiff, canvasTex, TAU } from './util.js';
 
 // какое движение у какого занятия: [клип, скорость клипа (0 — по скорости хода), насколько поднята голова]
@@ -30,9 +32,27 @@ export function loadTemplate(model) {
     templates.set(
       model,
       (faunaInfo ||= fetch('models/fauna/fauna.json').then((r) => r.json()))
-        .then((info) => gltfLoader().then((loader) => new Promise((ok, fail) => loader.load(info[model].file, (g) => ok({ scene: g.scene, clips: g.animations, info: info[model] }), undefined, fail))))
+        .then((info) => gltfLoader().then((loader) => new Promise((ok, fail) => loader.load(info[model].file, (g) => ok(winterCoat(model, { scene: g.scene, clips: g.animations, info: info[model] })), undefined, fail))))
     );
   return templates.get(model);
+}
+/** Звери, которые ходят на этой локации (стада — shared/<локация>.js). */
+const HERE = new Set(landOf(LOC_ID).HERDS.flatMap((h) => h.list));
+/** Зимой заяц-беляк белый: окрас по вершинам светлеет до снежного, тёмными остаются глаза и кончики ушей. */
+function winterCoat(model, tpl) {
+  if (model !== 'hare' || !(LOC.wx && LOC.wx.snow)) return tpl;
+  tpl.scene.traverse((o) => {
+    const c = o.isMesh && o.geometry.attributes.color;
+    if (!c) return;
+    for (let i = 0; i < c.count; i++) {
+      const r = c.getX(i), g = c.getY(i), b = c.getZ(i);
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const k = lum < 0.025 ? 0.15 : 0.9; // тёмное (глаза, кончики ушей) почти не трогаем
+      c.setXYZ(i, r + (0.8 - r) * k, g + (0.82 - g) * k, b + (0.86 - b) * k);
+    }
+    c.needsUpdate = true;
+  });
+  return tpl;
 }
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -343,33 +363,44 @@ function printsTexture() {
     g.fill();
   });
 }
-const PRINT_UV = { hoof: 0, hoofS: 1, hoofL: 2, paw: 3, blood: 4, mud: 5, hare: 3, bird: 3, bear: 3, boar: 0 };
-const PRINT_SIZE = { hoof: 0.2, hoofS: 0.11, hoofL: 0.27, paw: 0.14, blood: 0.18, hare: 0.1, bird: 0.07, bear: 0.25, boar: 0.15 };
+const PRINT_UV = { hoof: 0, hoofS: 1, hoofL: 2, paw: 3, blood: 4, mud: 5, hare: 3, bird: 3, bear: 3, boar: 0, moose: 2, lynx: 3 };
+const PRINT_SIZE = { hoof: 0.2, hoofS: 0.11, hoofL: 0.27, paw: 0.14, blood: 0.18, hare: 0.1, bird: 0.07, bear: 0.25, boar: 0.15, moose: 0.3, lynx: 0.15 };
 const TRACK_VERT = /* glsl */ `
 attribute vec4 aInfo; // вид отпечатка, свежесть 0…1, подсветка, кровь
-varying vec2 vUv; varying vec3 vInfo;
+varying vec2 vUv; varying vec3 vInfo; varying vec2 vQ;
 #include <common>
 #include <fog_pars_vertex>
 void main() {
   vUv = vec2((uv.x + aInfo.x) / 6.0, uv.y);
+  vQ = uv * 2.0 - 1.0;
   vInfo = aInfo.yzw;
   vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 const TRACK_FRAG = /* glsl */ `
-uniform sampler2D uMap; uniform float uTime; uniform float uLight;
-varying vec2 vUv; varying vec3 vInfo;
+uniform sampler2D uMap; uniform float uTime; uniform float uLight; uniform float uSnow;
+varying vec2 vUv; varying vec3 vInfo; varying vec2 vQ;
 #include <common>
 #include <fog_pars_fragment>
 void main() {
   float m = texture2D(uMap, vUv).a;
-  if (m < 0.08) discard;
+  // на снегу копыто и лапа проваливаются: вокруг отпечатка — синеватая лунка
+  float hole = uSnow * (1.0 - step(0.5, vInfo.z)) * (1.0 - smoothstep(0.25, 0.95, length(vQ)));
+  if (m < 0.08 && hole < 0.06) discard;
   // след — вдавленная влажная земля: темнее вокруг; кровь — тёмно-красная; прочитанный след светится
   vec3 col = mix(vec3(0.1, 0.062, 0.045), vec3(0.42, 0.03, 0.02), vInfo.z) * uLight;
   float soft = step(1.5, vInfo.z); // пятно земли под следом (vInfo.z = 2)
   col = mix(col, vec3(0.2, 0.135, 0.09) * uLight, soft);
-  float a = m * mix(0.5, 0.92, vInfo.x) * mix(1.0, 0.42, soft);
+  // на снегу отпечаток — синеватая тень в белом, вытоптанная полоса — серо-голубая, кровь — алая и видна издалека
+  float blood = step(0.5, vInfo.z) * (1.0 - soft);
+  col = mix(col, mix(vec3(0.17, 0.22, 0.32), vec3(0.47, 0.53, 0.64), soft) * uLight, uSnow * (1.0 - blood));
+  col = mix(col, vec3(0.62, 0.02, 0.02) * uLight, uSnow * blood);
+  float a = m * mix(0.5, 0.92, vInfo.x) * mix(1.0, mix(0.42, 0.6, uSnow), soft) * (1.0 + uSnow * 0.3 * (1.0 - soft));
+  // лунка под отпечатком: сам отпечаток ложится поверх
+  float aH = hole * mix(0.45, 0.8, vInfo.x);
+  col = mix(vec3(0.33, 0.41, 0.55) * uLight, col, a / max(a + aH * (1.0 - a), 1e-3));
+  a = a + aH * (1.0 - a);
   float glow = vInfo.y * (0.6 + 0.4 * sin(uTime * 3.0));
   col = mix(col, vec3(0.75, 1.0, 0.25), glow * 0.85);
   a = max(a, m * glow * 0.9);
@@ -388,14 +419,14 @@ export class Animals {
     this.glow = null; // прочитанный след: { g — чьё стадо, from — с какого времени, until }
     this.T = 0;
     this.buildTracks();
-    // модели всех видов грузим сразу: шейдеры соберутся за заставкой
-    this.loaded = Promise.all([...new Set(ANIMALS.map((a) => a.model))].map((m) => loadTemplate(m).catch(() => null)));
+    // модели видов этой локации грузим сразу (шейдер шкуры у всех один и соберётся за заставкой); чужие — по запросу (значки)
+    this.loaded = Promise.all([...new Set(ANIMALS.filter((a) => HERE.has(a.id)).map((a) => a.model))].map((m) => loadTemplate(m).catch(() => null)));
   }
   buildTracks() {
     const N = 900;
     const geo = new THREE.PlaneGeometry(1, 1);
     geo.rotateX(-Math.PI / 2);
-    this.trackU = { uMap: { value: printsTexture() }, uTime: { value: 0 }, uLight: { value: 1 }, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) };
+    this.trackU = { uMap: { value: printsTexture() }, uTime: { value: 0 }, uLight: { value: 1 }, uSnow: { value: 0 }, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) };
     const mat = new THREE.ShaderMaterial({ uniforms: this.trackU, vertexShader: TRACK_VERT, fragmentShader: TRACK_FRAG, transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     const m = new THREE.InstancedMesh(geo, mat, N);
     m.geometry.setAttribute('aInfo', new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4));
@@ -405,6 +436,8 @@ export class Animals {
     m.layers.set(1); // в отражении воды следов нет
     this.prints = m;
     this.printAt = { x: 1e9, z: 1e9, n: -1 };
+    this.snowLie = 0;
+    this.snowFall = 0;
     this.scene.add(m);
   }
 
@@ -441,8 +474,18 @@ export class Animals {
     this.printAt.n = -1;
   }
 
-  update(dt, T, cam, light = 1) {
+  /** snow — { lie: сколько снега лежит, fall: идёт ли снег } (0…1): на снегу следы видно дальше, снегопад заметает старые. */
+  update(dt, T, cam, light = 1, snow = null) {
     this.T = T;
+    if (snow) {
+      // смена снега заметна — разложим отпечатки заново
+      if (Math.abs(snow.lie - this.snowLie) > 0.08 || Math.abs(snow.fall - this.snowFall) > 0.08) {
+        this.snowLie = snow.lie;
+        this.snowFall = snow.fall;
+        this.printAt.n = -1;
+      }
+      this.trackU.uSnow.value = snow.lie;
+    }
     cam.getWorldDirection(_v);
     const fl = Math.hypot(_v.x, _v.z) || 1;
     const fx = _v.x / fl, fz = _v.z / fl;
@@ -493,7 +536,9 @@ export class Animals {
     const e = new THREE.Euler();
     const max = m.instanceMatrix.count;
     let n = 0;
-    const R = 62;
+    const R = 62 + 38 * this.snowLie;
+    // снегопад заметает следы: старый след за четверть часа уходит под снег
+    const life = 1500 * (1 - 0.6 * this.snowFall);
     for (let k = this.tracks.length - 1; k >= 0 && n < max - 8; k--) {
       const t = this.tracks[k];
       const d2 = (t.x - px) ** 2 + (t.z - pz) ** 2;
@@ -501,10 +546,10 @@ export class Animals {
       if (d2 > (lit ? 150 * 150 : R * R)) continue;
       const a = ANIMAL_BY_ID[t.sp];
       const age = this.T - t.t;
-      const fresh = clamp(1 - age / 1500, 0.08, 1);
+      const fresh = clamp(1 - age / life, 0.08, 1);
       const kind = a.track[0];
       const stride = a.track[1];
-      const size = PRINT_SIZE[kind] * (lit ? 1.5 : 1);
+      const size = PRINT_SIZE[kind] * (lit ? 1.5 : 1) * (1 + 0.6 * this.snowLie);
       const fx = Math.sin(t.yaw), fz = Math.cos(t.yaw);
       const rows = t.b ? 3 : 5;
       // под цепочкой отпечатков — примятая земля: след видно и в траве
@@ -528,7 +573,7 @@ export class Animals {
         const blood = t.b && i === 1;
         e.set(0, t.yaw + Math.PI + (i % 2 ? 0.12 : -0.12), 0);
         const sz = blood ? PRINT_SIZE.blood * (0.7 + ((t.i * 7 + i) % 5) * 0.15) : size;
-        M.compose(_v.set(x, y + 0.03, z), q.setFromEuler(e), s.set(sz * (blood ? 1 : kind === 'paw' || kind === 'bear' ? 1 : 1.25), 1, sz * (blood ? 1 : 1.5)));
+        M.compose(_v.set(x, y + 0.03, z), q.setFromEuler(e), s.set(sz * (blood ? 1 : kind === 'paw' || kind === 'bear' || kind === 'lynx' ? 1 : 1.25), 1, sz * (blood ? 1 : kind === 'lynx' ? 1.1 : 1.5)));
         m.setMatrixAt(n, M);
         info.setXYZW(n, blood ? PRINT_UV.blood : PRINT_UV[kind], blood ? 1 : fresh, lit, blood ? 1 : 0);
         n++;

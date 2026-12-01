@@ -9,7 +9,7 @@
 import { clamp, rng, hashStr, angDiff, TAU } from './noise.js';
 import { ANIMALS, ANIMAL_BY_ID, RIFLES, CALLS } from './data.js';
 import { rollAnimal, shotResult, makeTrophy, DRIVE_R, DRIVE_KEEP } from './logic.js';
-import { groundH, valleyD, woodK, slopeAt, HAUNTS, HERDS } from './ridge.js';
+import { landOf } from './lands.js';
 
 /** Что делает зверь (по этому числу браузер выбирает движение модели). */
 export const ST = { graze: 0, walk: 1, idle: 2, alert: 3, flee: 4, trot: 5, drink: 6, rest: 7, dead: 8, limp: 9, attack: 10, dying: 11, bugle: 12, spar: 13 };
@@ -27,30 +27,35 @@ const CARCASS_LIFE = 12 * 60;
 const NC = 5;
 const NX0 = -290, NZ0 = -290;
 const NW = 117, NH = 115;
-let NAV = null;
-function nav() {
-  if (NAV) return NAV;
+// у каждой локации своя сетка: считается один раз, когда на локации появляется первое стадо
+const NAVS = new Map();
+/** Сетка проходимости и укрытий локации (id — 'ridge', 'taiga'; по умолчанию — кряж). */
+export function navOf(id = 'ridge') {
+  const L = landOf(id);
+  let N = NAVS.get(L);
+  if (N) return N;
   const ok = new Uint8Array(NW * NH);
   const cover = new Float32Array(NW * NH);
   for (let j = 0; j < NH; j++)
     for (let i = 0; i < NW; i++) {
       const x = NX0 + i * NC, z = NZ0 + j * NC;
-      const h = groundH(x, z);
-      ok[j * NW + i] = valleyD(x, z) < 0 && h > -0.5 && slopeAt(x, z, 1.5) < 0.72 ? 1 : 0;
-      cover[j * NW + i] = woodK(x, z);
+      const h = L.groundH(x, z);
+      ok[j * NW + i] = L.valleyD(x, z) < 0 && h > -0.5 && L.slopeAt(x, z, 1.5) < 0.72 && !(L.navBlock && L.navBlock(x, z)) ? 1 : 0;
+      cover[j * NW + i] = L.woodK(x, z);
     }
-  return (NAV = { ok, cover });
+  N = { ok, cover };
+  NAVS.set(L, N);
+  return N;
 }
 const ci = (x) => clamp(Math.round((x - NX0) / NC), 0, NW - 1);
 const cj = (z) => clamp(Math.round((z - NZ0) / NC), 0, NH - 1);
-/** Может ли зверь стоять в точке. */
-export function walkable(x, z) {
-  return nav().ok[cj(z) * NW + ci(x)] === 1;
+/** Может ли зверь стоять в точке. N — сетка локации (navOf). */
+export function walkable(x, z, N = navOf()) {
+  return N.ok[cj(z) * NW + ci(x)] === 1;
 }
-export const coverAt = (x, z) => nav().cover[cj(z) * NW + ci(x)];
+export const coverAt = (x, z, N = navOf()) => N.cover[cj(z) * NW + ci(x)];
 /** Ближайшая проходимая точка к (x, z). */
-function snap(x, z) {
-  const N = nav();
+function snap(x, z, N = navOf()) {
   const i0 = ci(x), j0 = cj(z);
   if (N.ok[j0 * NW + i0]) return [x, z];
   for (let r = 1; r < 14; r++)
@@ -63,10 +68,9 @@ function snap(x, z) {
   return [x, z];
 }
 /** Путь по сетке (A*): список точек [x, z] от старта до цели или null. wood — насколько путь любит лес (бегство). */
-export function findPath(x0, z0, x1, z1, wood = 0) {
-  const N = nav();
-  [x0, z0] = snap(x0, z0);
-  [x1, z1] = snap(x1, z1);
+export function findPath(x0, z0, x1, z1, wood = 0, N = navOf()) {
+  [x0, z0] = snap(x0, z0, N);
+  [x1, z1] = snap(x1, z1, N);
   const s = cj(z0) * NW + ci(x0);
   const e = cj(z1) * NW + ci(x1);
   if (s === e) return [[x1, z1]];
@@ -170,7 +174,11 @@ export class Herd {
    * seed — зерно комнаты (у всех в комнате звери одни и те же); hour — который час в долине в момент создания.
    * Перед первым показом модель «проживает» несколько минут: звери расходятся по местам и оставляют следы.
    */
-  constructor(seed, hour = 6.4) {
+  constructor(seed, hour = 6.4, loc = 'ridge') {
+    // рельеф и звери локации: сетка проходимости, места и распорядок стад
+    this.loc = loc;
+    this.land = landOf(loc);
+    this.N = navOf(loc);
     this.r = rng(hashStr(String(seed) + ':herd'));
     this.T = 0;
     this.heard = []; // выстрелы, которые ещё «летят» до зверей: { an, x, z, at, flee }
@@ -185,9 +193,9 @@ export class Herd {
     this.players = [];
     this.wind = { x: 1, z: 0, k: 0.2 };
     this.wx = { hear: 1, sight: 1, nose: 1 };
-    for (const def of HERDS) {
+    for (const def of this.land.HERDS) {
       const plan = planAt(def.day, hour);
-      const [hx, hz, hr] = HAUNTS[plan[1]];
+      const [hx, hz, hr] = this.land.HAUNTS[plan[1]];
       const G = { id: def.id, def, mem: [], ax: hx, az: hz, haunt: plan[1], act: plan[2], mode: 'stay', path: null, pi: 0, speed: 0, calmT: 0, roamT: 10 + this.r() * 20, gone: false, alarmAt: null, hr };
       this.groups.push(G);
       for (const sp of def.list) this.spawn(G, sp);
@@ -204,7 +212,7 @@ export class Herd {
     const d = Math.sqrt(this.r()) * G.def.r;
     let x = G.ax + Math.cos(ang) * d;
     let z = G.az + Math.sin(ang) * d;
-    if (!walkable(x, z)) [x, z] = snap(x, z);
+    if (!walkable(x, z, this.N)) [x, z] = snap(x, z, this.N);
     const an = {
       id: this.nextId++, sp, g: G, a, w: st.w, q: st.q, x, z, yaw: this.r() * TAU, v: 0, st: ST.graze, t: this.r() * 8,
       ox: Math.cos(ang) * d, oz: Math.sin(ang) * d, alarm: 0, hp: 1, bleed: 0, limp: false, dieAt: 0, deadAt: 0, hit: null, killer: 0,
@@ -396,14 +404,14 @@ export class Herd {
       for (const k of [1, 0.7, 0.45]) {
         const tx = a0.x + Math.cos(base + da) * dist * k;
         const tz = a0.z + Math.sin(base + da) * dist * k;
-        if (!walkable(tx, tz)) continue;
-        const score = k * 1.2 - Math.abs(da) * 0.35 + coverAt(tx, tz) * 0.5;
+        if (!walkable(tx, tz, this.N)) continue;
+        const score = k * 1.2 - Math.abs(da) * 0.35 + coverAt(tx, tz, this.N) * 0.5;
         if (!best || score > best.s) best = { s: score, x: tx, z: tz };
       }
       if (best && Math.abs(da) > 0.5 && best.s > 1.2) break;
     }
     if (!best) return;
-    const path = a0.a.bird ? [[best.x, best.z]] : findPath(G.ax, G.az, best.x, best.z, 0.8) || [[best.x, best.z]];
+    const path = a0.a.bird ? [[best.x, best.z]] : findPath(G.ax, G.az, best.x, best.z, 0.8, this.N) || [[best.x, best.z]];
     const again = G.mode === 'flee';
     G.mode = 'flee';
     G.path = path;
@@ -461,11 +469,11 @@ export class Herd {
           this.setGone(G, !here);
           if (here) {
             const plan = planAt(def.day, hour);
-            [G.ax, G.az] = HAUNTS[plan[1]];
+            [G.ax, G.az] = this.land.HAUNTS[plan[1]];
             G.haunt = plan[1];
             G.act = plan[2];
             G.mode = 'stay';
-            for (const m of G.mem) [m.x, m.z] = snap(G.ax + m.ox, G.az + m.oz);
+            for (const m of G.mem) [m.x, m.z] = snap(G.ax + m.ox, G.az + m.oz, this.N);
           }
         }
       }
@@ -488,9 +496,9 @@ export class Herd {
     const plan = planAt(def.day, hour);
     if (G.mode === 'stay') {
       if (plan[1] !== G.haunt) {
-        const [hx, hz, hr] = HAUNTS[plan[1]];
+        const [hx, hz, hr] = this.land.HAUNTS[plan[1]];
         const a = this.r() * TAU, d = Math.sqrt(this.r()) * hr * 0.6;
-        const path = findPath(G.ax, G.az, hx + Math.cos(a) * d, hz + Math.sin(a) * d, 0.25);
+        const path = findPath(G.ax, G.az, hx + Math.cos(a) * d, hz + Math.sin(a) * d, 0.25, this.N);
         G.haunt = plan[1];
         G.hr = hr;
         if (path) {
@@ -507,11 +515,11 @@ export class Herd {
           const roam = G.act === 'roam';
           G.roamT = roam ? 14 + this.r() * 22 : 40 + this.r() * 70;
           if (G.act !== 'rest' || roam) {
-            const [hx, hz, hr] = HAUNTS[G.haunt];
+            const [hx, hz, hr] = this.land.HAUNTS[G.haunt];
             const a = this.r() * TAU, d = Math.sqrt(this.r()) * hr * (roam ? 1.3 : 0.8);
             const tx = hx + Math.cos(a) * d, tz = hz + Math.sin(a) * d;
-            if (walkable(tx, tz)) {
-              const path = findPath(G.ax, G.az, tx, tz, 0);
+            if (walkable(tx, tz, this.N)) {
+              const path = findPath(G.ax, G.az, tx, tz, 0, this.N);
               if (path && path.length < 26) {
                 G.mode = 'go';
                 G.path = path;
@@ -609,7 +617,7 @@ export class Herd {
         const hr = a.hear * (p.noise || 0) * this.wx.hear * tight * (an.deaf ? 0 : 1);
         if (d < hr) s += 2.6 * (1 - d / hr);
         // зрение: движение на открытом месте; в лесу, в сумерках и пригнувшись охотник заметен хуже
-        const sr = a.sight * (p.vis ?? 1) * this.wx.sight * dark * (1 - 0.45 * coverAt(p.x, p.z)) * (1 - 0.3 * coverAt(an.x, an.z)) * tight * (an.deaf ? 0.35 : 1);
+        const sr = a.sight * (p.vis ?? 1) * this.wx.sight * dark * (1 - 0.45 * coverAt(p.x, p.z, this.N)) * (1 - 0.3 * coverAt(an.x, an.z, this.N)) * tight * (an.deaf ? 0.35 : 1);
         // крадущийся или замерший охотник не только виден с меньшего расстояния, но и тревожит слабее
         if (d < sr) s += 0.42 * clamp(p.vis ?? 1, 0.3, 1.5) * Math.pow(1 - d / sr, 1.4) + (d < 22 ? 0.9 * (1 - d / 22) : 0);
         // нюх: запах несёт ветром — зверь чует, если стоит под ветром от охотника (или совсем рядом)
@@ -717,7 +725,7 @@ export class Herd {
           const step = Math.min(d, 0.8 * dt);
           if (d > 0.01) {
             const nx = an.x + ((tx - an.x) / d) * step, nz = an.z + ((tz - an.z) / d) * step;
-            if (walkable(nx, nz)) {
+            if (walkable(nx, nz, this.N)) {
               an.x = nx;
               an.z = nz;
             }
@@ -743,7 +751,7 @@ export class Herd {
         st = ST.idle;
       } else if (d > c.stopR) {
         if (!c.path || c.pi >= c.path.length) {
-          c.path = findPath(an.x, an.z, c.x, c.z, 0.3);
+          c.path = findPath(an.x, an.z, c.x, c.z, 0.3, this.N);
           c.pi = 0;
           if (!c.path) an.called = null;
         }
@@ -812,7 +820,7 @@ export class Herd {
             const ang = this.r() * TAU;
             const dd = Math.sqrt(this.r()) * G.def.r;
             const nx = G.ax + Math.cos(ang) * dd, nz = G.az + Math.sin(ang) * dd;
-            if (walkable(nx, nz)) {
+            if (walkable(nx, nz, this.N)) {
               an.ox = nx - G.ax;
               an.oz = nz - G.az;
             }
@@ -865,11 +873,11 @@ export class Herd {
         an.yaw += angDiff(an.yaw, want) * (1 - Math.exp(-(speed > a.trot ? 5 : 3.2) * dt));
         const stepLen = Math.min(d, speed * dt);
         const nx = an.x + Math.sin(an.yaw) * stepLen, nz = an.z + Math.cos(an.yaw) * stepLen;
-        if (walkable(nx, nz) || (a.bird && st === ST.flee)) {
+        if (walkable(nx, nz, this.N) || (a.bird && st === ST.flee)) {
           an.x = nx;
           an.z = nz;
           an.stepAcc += stepLen;
-        } else if (walkable(an.x + (dx / d) * stepLen, an.z + (dz / d) * stepLen)) {
+        } else if (walkable(an.x + (dx / d) * stepLen, an.z + (dz / d) * stepLen, this.N)) {
           an.x += (dx / d) * stepLen;
           an.z += (dz / d) * stepLen;
           an.stepAcc += stepLen;
@@ -930,7 +938,7 @@ export class Herd {
   /** Быки сошлись: схватка на 9–18 секунд. */
   startSpar(a, b) {
     let mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-    if (!walkable(mx, mz)) (mx = a.x), (mz = a.z);
+    if (!walkable(mx, mz, this.N)) (mx = a.x), (mz = a.z);
     const S = { a: a.id, b: b.id, mx, mz, ang: Math.atan2(b.x - a.x, b.z - a.z), push: 0, pv: 0, edge: clamp((a.w - b.w) / Math.max(a.w, b.w), -1, 1), until: this.T + 9 + this.r() * 9, clashT: 1.2, done: false };
     for (const m of [a, b]) {
       m.spar = S;
@@ -975,7 +983,7 @@ export class Herd {
       const base = Math.atan2(lose.x - win.x, lose.z - win.z);
       for (const da of [0, 0.6, -0.6, 1.2, -1.2]) {
         const rx = lose.x + Math.sin(base + da) * 70, rz = lose.z + Math.cos(base + da) * 70;
-        if (!walkable(rx, rz)) continue;
+        if (!walkable(rx, rz, this.N)) continue;
         lose.called = { x: rx, z: rz, by: 0, until: this.T + 40, stopR: 4, answerAt: 0, path: null, pi: 0, quiet: true };
         break;
       }

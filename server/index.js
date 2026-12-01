@@ -223,7 +223,7 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
     if (!o && hunters >= 2 && !room.orderNext) room.orderNext = now() + 20 * 1000;
     if (!o && hunters >= 2 && now() >= room.orderNext) {
       const n = (room.orderN = (room.orderN || 0) + 1);
-      room.order = makeOrder(room.seed, n);
+      room.order = makeOrder(room.seed, n, room.loc);
       room.order.until = now() + room.order.min * 60 * 1000;
       broadcast(room, { t: 'order', o: pubOrder(room.order), fresh: true });
     }
@@ -439,14 +439,14 @@ export function createServer({ now = () => Date.now(), store = null, storeSoon =
   function valley(room) {
     const T = Math.max(0, (now() - room.t0) / 1000);
     const L = locOf(room.loc);
-    const wx = weatherAt(room.seed, T);
+    const wx = weatherAt(room.seed, T, null, L.wx && L.wx.odds);
     return { T, hour: clockHours(T, L.start ?? 6.4, L.dayShare), wx, wind: windAt(room.seed, T, wx.wind) };
   }
   /** Стадо комнаты: появляется, когда первый охотник выходит в долину. */
   function roomHerd(room) {
     if (!room.herd) {
       const v = valley(room);
-      room.herd = new Herd(room.seed, v.hour);
+      room.herd = new Herd(room.seed, v.hour, room.loc);
       room.herdAt = now();
       room.herdSent = 0;
       for (const o of room.players.values()) o.trackSeq = 0;

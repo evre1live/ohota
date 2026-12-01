@@ -257,6 +257,12 @@ input.tx.code{text-transform:uppercase;text-align:center;letter-spacing:.3em;wid
 .tcol .row>.btn,.tcol .row>input{flex:1}
 .tcol .lbl{font:500 1.15em var(--disp);letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin-bottom:-.5em}
 .heroes{display:flex;gap:.45em;flex-wrap:wrap}
+.locs{display:grid;grid-template-columns:1fr 1fr;gap:.5em}
+.locb{position:relative;min-height:5.6em;padding:.55em .65em;border-radius:.7em;border:.14em solid var(--edge);background:#1c2a24 center/cover no-repeat;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:.15em;cursor:pointer;transition:transform .1s,border-color .1s,filter .15s;filter:saturate(.75) brightness(.86);font:inherit}
+.locb b{font-size:.98em;letter-spacing:.02em;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.locb span{font-size:.74em;opacity:.88;line-height:1.25;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+.locb:hover{transform:translateY(-.1em);filter:none}
+.locb.on{border-color:var(--gold,#ffcf4a);filter:none;box-shadow:0 0 0 .14em rgba(255,207,74,.25)}
 .hero{width:3.9em;height:3.9em;border-radius:50%;border:.16em solid var(--edge);background:rgba(0,0,0,.3) center/cover;cursor:pointer;transition:transform .1s,border-color .1s;padding:0}
 .hero:hover{transform:scale(1.07)}
 .hero.on{border:.24em solid var(--lime);box-shadow:0 0 .8em rgba(166,238,46,.5)}

@@ -320,6 +320,41 @@ A.bear = function (vol, pan = 0, delay = 0) {
   if (this.one('growl', { vol: Math.min(1, vol * 1.1), rate: rnd(0.5, 0.58), pan, delay, lp: 500 + 2500 * vol })) return;
   this.voice(this.via(vol, pan, 600 + 1500 * vol), { type: 'sawtooth', band: 380, q: 0.9, vib: 24, vibHz: 20, delay, pitch: [[0, 95], [0.5, 80], [1.1, 60]], amp: [[0.05, 0.35], [0.8, 0.3], [1.1, 0.0001]] });
 };
+/**
+ * Лось: глухое отрывистое «у-у» — тревожный хрип быка (запись лая оленухи на полторы октавы ниже, без верхов);
+ * crash — уходя, ломится через подрост: треск сучьев.
+ */
+A.moose = function (vol, pan = 0, delay = 0, crash = false) {
+  if (!this.ctx || vol < 0.03) return;
+  if (!this.one('bark_deer', { vol: Math.min(1, vol * 1.15), rate: rnd(0.42, 0.5), pan, delay, lp: 380 + 900 * vol })) {
+    this.voice(this.via(vol, pan, 500 + 1200 * vol), { type: 'sawtooth', band: 300, q: 1, vib: 18, vibHz: 16, delay, pitch: [[0, 120], [0.18, 92], [0.42, 70]], amp: [[0.03, 0.45], [0.3, 0.25], [0.45, 0.0001]] });
+  }
+  if (crash) for (let i = 0; i < 3; i++) this.one('hit_tree', { vol: vol * rnd(0.35, 0.6), rate: rnd(1.1, 1.5), pan: pan + rnd(-0.15, 0.15), delay: delay + 0.25 + i * rnd(0.22, 0.4), lp: 2600 });
+};
+/** Рысь: короткое шипение с рыком (рык волка выше и короче); вблизи слышно, как зверь уходит. */
+A.lynx = function (vol, pan = 0, delay = 0) {
+  if (!this.ctx || vol < 0.03) return;
+  const out = this.via(vol, pan, 1800 + 4000 * vol);
+  this.nz(out, { dur: 0.42, type: 'bandpass', f0: 3600, f1: 2400, q: 0.8, vol: 0.32, attack: 0.02, delay });
+  if (!this.one('growl', { vol: vol * 0.7, rate: rnd(1.45, 1.6), pan, delay: delay + 0.12, lp: 3800 })) {
+    this.voice(out, { type: 'sawtooth', band: 900, q: 1.2, vib: 30, vibHz: 26, delay: delay + 0.12, pitch: [[0, 260], [0.3, 210]], amp: [[0.02, 0.3], [0.25, 0.18], [0.4, 0.0001]] });
+  }
+};
+/**
+ * Лёд «поёт»: на морозе озеро и река трескаются — звонкий нисходящий «пиу» (звук бежит по льду и приходит
+ * сначала высоким), под ним глухой удар. Далеко и негромко; vol — сила, pan — сторона.
+ */
+A.iceSing = function (vol = 0.3, pan = 0, delay = 0) {
+  if (!this.ctx) return;
+  const out = this.via(vol, pan, 6000);
+  const f0 = rnd(1500, 2600);
+  this.nz(out, { dur: 0.05, type: 'highpass', f0: 3000, f1: 1800, q: 0.7, vol: 0.18, attack: 0.002, delay });
+  this.tone(f0, rnd(0.35, 0.6), 'sine', 0.16, rnd(140, 260), delay, out);
+  this.tone(f0 * 1.5, rnd(0.25, 0.4), 'sine', 0.06, rnd(220, 320), delay + 0.01, out);
+  // эхо по льду: тот же «пиу» тише и позже
+  this.tone(f0 * 0.9, 0.5, 'sine', 0.05, 160, delay + rnd(0.25, 0.4), out);
+  this.tone(rnd(55, 75), 0.5, 'sine', 0.22, 35, delay + 0.02, out);
+};
 /** Кабаны: хрюканье — короткие хриплые толчки (n штук); alarm — тревожное «уф!», громче и резче. */
 A.grunt = function (vol, pan = 0, n = 3, alarm = false, delay = 0) {
   if (!this.ctx || vol < 0.03) return;
@@ -391,6 +426,12 @@ A.bite = function (sp = 'wolf') {
   if (!this.ctx) return;
   this.duck(0.4, 0.8);
   // медведь — тот же рык, но ниже и тяжелее; кабан — короткий злой визг-хрип и удар клыками
+  // лось не рычит: хрип и тяжёлый удар копытом
+  if (sp === 'moose') {
+    this.nz(null, { dur: 0.3, type: 'lowpass', f0: 700, f1: 150, q: 0.8, vol: 0.55, attack: 0.01 });
+    this.tone(55, 0.35, 'sine', 0.6, 30);
+    return void this.one('hit_flesh', { vol: 1, rate: 0.7 });
+  }
   const big = sp === 'bear', pig = sp === 'boar';
   if (this.one('growl', { vol: big ? 1 : 0.9, rate: big ? rnd(0.56, 0.64) : pig ? rnd(1.3, 1.45) : 1, lp: pig ? 2600 : 0 }))
     return void this.one('hit_flesh', { vol: big ? 0.95 : 0.7, rate: big ? 0.8 : 1.2 });

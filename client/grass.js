@@ -152,9 +152,10 @@ export function grassMaterial(U) {
     sh.uniforms.uFoot = surfaceU.uFoot;
     sh.uniforms.uCloudK = surfaceU.uCloudK;
     sh.uniforms.uDet = surfaceU.uDet;
+    sh.uniforms.uSnow = surfaceU.uSnow;
     sh.uniforms.uFar = U.uFar;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTimeS, uFar, uGust;\nuniform vec4 uFoot;\nattribute float aTint;\nvarying vec3 vWp;')
+      .replace('#include <common>', '#include <common>\nuniform float uTimeS, uFar, uGust, uSnow;\nuniform vec4 uFoot;\nattribute float aTint;\nvarying vec3 vWp;\nvarying float vH;')
       .replace(
         '#include <color_vertex>',
         `#include <color_vertex>
@@ -171,6 +172,9 @@ export function grassMaterial(U) {
           transformed *= 1.0 - smoothstep(uFar * 0.68, uFar * 0.97, far);
           float ph = o.x * 0.9 + o.z * 0.7;
           float h = position.y;
+          vH = h;
+          // снег: пучок уходит в него на ладонь — низкая трава скрыта, высокая торчит поверх
+          transformed.y -= uSnow * 0.13 / max(length(instanceMatrix[1].xyz), 0.2);
           // порыв идёт по лугу волной (та же, что клонит кроны — surface.js); сила — по погоде
           float gust = uGust * (0.7 + 0.6 * sin(uTimeS * 0.42 - o.x * 0.05 - o.z * 0.035));
           float a = (sin(uTimeS * 1.7 + ph) + 0.5 * sin(uTimeS * 3.9 + ph * 1.9) + 0.9 * (gust - 1.0)) * 0.11 * h * h * (0.6 + 0.4 * gust);
@@ -193,13 +197,15 @@ export function grassMaterial(U) {
         }`
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uDet;\nuniform float uTimeS, uCloudK;\nvarying vec3 vWp;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uDet;\nuniform float uTimeS, uCloudK, uSnow;\nvarying vec3 vWp;\nvarying float vH;')
+      // снег: присыпает траву — сильнее верхушки, пятнами
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (uSnow > 0.01) { float sn = texture2D(uDet, vWp.xz * 0.19).g; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), clamp(uSnow * (0.35 + 0.65 * smoothstep(0.1, 0.9, vH)) * smoothstep(0.25, 0.6, sn * 0.7 + uSnow * 0.55), 0.0, 0.85)); }')
       // изнанка травинки освещена так же, как лицо
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(vNormal);')
       // тени облаков — те же, что плывут по земле
       .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - uCloudK * 0.2 * smoothstep(0.5, 0.68, texture2D(uDet, vWp.xz * 0.0019 + uTimeS * vec2(0.0021, 0.0012)).r);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'grass3';
+  m.customProgramCacheKey = () => 'grass4';
   return m;
 }
 

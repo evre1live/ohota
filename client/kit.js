@@ -28,6 +28,16 @@ const SWAP = {
     'env-oak': { use: [['kit-aspen1', 1], ['kit-aspen2', 1], ['kit-maple1', 0.8]], k: 1.0, opt: { cell: 200, near: 42, sway: 0.012, vary: 0.35 } },
     'env-bush': { use: [['kit-rowan', 1], ['kit-bushy', 0.9], ['kit-bushg', 0.7]], k: 1.0, opt: { cell: 200, sway: 0.006, near: 24, far: 190, vary: 0.35 } },
     ...rocks([['kit-rock1', 1], ['kit-rock2', 1], ['kit-rock3', 1], ['env-rock1', 0.7], ['env-granite', 0.5]], [['env-seastack', 1], ['env-rock1', 0.6], ['kit-rock3', 0.5]])
+  },
+  // Таёжная падь — зима: тёмные ели и кедры под снегом, голые берёзы, сухостой в гари, ерник и ивняк в подлеске;
+  // снег на ветвях и камнях кладёт шейдер (surface.js, uSnow)
+  taiga: {
+    'env-pine': { use: [['tk-spruce1', 1], ['tk-spruce3', 1], ['tk-spruce4', 0.8], ['tk-spruce5', 0.7]], k: 1.0, opt: { cell: 200, near: 42, sway: 0.006, vary: 0.35, tint: { r: 0.92, g: 0.98, b: 1.0 } } },
+    'env-palm': { use: [['tk-pine1', 1], ['tk-pine3', 1]], k: 1.0, opt: { cell: 200, near: 42, sway: 0.007, vary: 0.3 } },
+    'env-birch': { use: [['tk-birch1', 1], ['tk-birch2', 1], ['tk-birch3', 0.45]], k: 1.0, opt: { cell: 200, near: 42, sway: 0.008, vary: 0.3 } },
+    'env-oak': { use: [['tk-snag1', 1], ['tk-snag2', 1], ['tk-snag3', 0.8], ['tk-snag4', 0.8]], k: 1.0, opt: { cell: 200, near: 42, sway: 0.004, vary: 0.3 } },
+    'env-bush': { use: [['tk-shrub1', 1], ['tk-shrub2', 1]], k: 1.0, opt: { cell: 200, sway: 0.004, near: 24, far: 190, vary: 0.35 } },
+    ...rocks([['tk-rock1', 1], ['tk-rock2', 1], ['tk-rock3', 1], ['env-rock1', 0.7], ['env-granite', 0.5]], [['env-seastack', 1], ['env-rock1', 0.6], ['tk-rock3', 0.5]])
   }
 };
 
@@ -43,7 +53,10 @@ const kitOff = () => {
 
 // Одиночные модели: на озере вместо белого домика с красной крышей (он же стоит у маяка в бухте) — сруб
 // с террасой, тёмной черепицей и каменной трубой. glows — окна фасада в долях модели (замеры по tools/kit.js).
-const SINGLES = {};
+// Таёжная падь: те же сруб и утварь двора, только из своего набора (models/kit/taiga.glb) — файл кряжа не грузится
+const SINGLES = {
+  taiga: Object.fromEntries(['cabin', 'stall', 'bench', 'barrel', 'crate', 'rack', 'table', 'stool', 'bag', 'lantern', 'bucket', 'pegs', 'chest'].map((n) => ['kit-' + n, { id: 'tk-' + n }]))
+};
 /** Одиночная модель с учётом замены на этой локации. */
 export function kitSingle(p) {
   const t = !kitOff() && SINGLES[LOC_ID];

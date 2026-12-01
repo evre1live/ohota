@@ -5,6 +5,9 @@ import { Animals, ST } from './animals.js';
 import { Herd, AF } from '../shared/herd.js';
 import { ANIMALS, ANIMAL_BY_ID, HIT_ZONES, TRACK_NAMES, RARITY, fmtKg } from '../shared/data.js';
 import { kitStats, makeTrophy, addTrophy, bagFull, recordKill, recordAssist, recordDeed, recordDrive, chainEvent, questEvent, trophyValue, antlerPoints, MEDALS, windAt, levelInfo, DRIVE_COOL, orderText } from '../shared/logic.js';
+import { LOC_ID } from './loc/id.js';
+/** Где база охотника (в подсказках): «на кордоне» у кряжа, «в зимовье» в пади. */
+const HOME_AT = LOC_ID === 'taiga' ? 'в зимовье' : 'на кордоне';
 import { groundH, blocksAt, deckAt, placeAt, PLACES } from './terrain.js';
 import { SITES } from './scenery.js';
 import { saveProfile, settings } from './profile.js';
@@ -77,7 +80,7 @@ export class Hunt {
   start() {
     const g = this.g;
     this.animals.clear();
-    this.herd = g.solo ? new Herd(g.seed, g.hours ?? 6.4) : null;
+    this.herd = g.solo ? new Herd(g.seed, g.hours ?? 6.4, LOC_ID) : null;
     this.seq = 0;
     this.acc = 0;
     this.hp = 100;
@@ -189,7 +192,12 @@ export class Hunt {
         if (d < 160) g.audio.flush(clamp(1 - d / 160, 0.08, 1), pan(e.x, e.z), d / 340);
       } else if (e.sp === 'hare') {
         if (d < 40) g.audio.rustle();
+      } else if (e.sp === 'lynx') {
+        // рысь уходит бесшумно: вблизи — шипение и шорох
+        if (d < 45) g.audio.lynx(clamp(1 - d / 45, 0.1, 1), pan(e.x, e.z));
       } else if (d < 130) g.audio.hooves(clamp(1 - d / 130, 0.1, 1), pan(e.x, e.z), e.n || 1);
+      // лось, срываясь, хрипит и ломится через подрост — слышно далеко
+      if (e.sp === 'moose' && d < 260) g.audio.moose(clamp(1 - d / 260, 0.05, 1), pan(e.x, e.z), d / 340, d < 150);
       // медведь, уходя, рыкнет; кабаны тревожно ухают
       if (e.sp === 'bear' && d < 220) g.audio.bear(clamp(1 - d / 220, 0.05, 1), pan(e.x, e.z), d / 340);
       if (e.sp === 'boar' && d < 160) g.audio.grunt(clamp(1 - d / 160, 0.05, 1), pan(e.x, e.z), 2, true, d / 340);
@@ -265,7 +273,7 @@ export class Hunt {
       g.profile.stats.lost += lost;
       g.profile.bag = [];
       saveProfile(g.profile);
-      g.ui.blackout(lost ? `Волки одолели. Вы очнулись на кордоне — трофеи из рюкзака пропали: ${lost}` : 'Волки одолели. Вы очнулись на кордоне');
+      g.ui.blackout(lost ? `Волки одолели. Вы очнулись ${HOME_AT} — трофеи из рюкзака пропали: ${lost}` : `Волки одолели. Вы очнулись ${HOME_AT}`);
     }
   }
 
@@ -345,7 +353,7 @@ export class Hunt {
       g.audio.dry();
       if (this.T - (this.dryAt || -9) > 3) {
         this.dryAt = this.T;
-        g.ui.toast('Патронов нет. Купите у егеря на кордоне', 'bad', 2800);
+        g.ui.toast(`Патронов нет. Купите у егеря ${HOME_AT}`, 'bad', 2800);
       }
       return;
     }
@@ -534,7 +542,7 @@ export class Hunt {
     const g = this.g;
     if (bagFull(g.profile)) {
       g.audio.error();
-      return g.ui.toast('Рюкзак полон — сдайте трофеи егерю на кордоне', 'bad', 3200);
+      return g.ui.toast(`Рюкзак полон — сдайте трофеи егерю ${HOME_AT}`, 'bad', 3200);
     }
     if (this.herd) {
       const tr = this.herd.take(b.id, g.me.id, g.profile.name);
@@ -861,7 +869,7 @@ export class Hunt {
         this.drain();
       }
     }
-    this.animals.update(dt, T, g.camera, 1 - g.world.night * 0.75);
+    this.animals.update(dt, T, g.camera, 1 - g.world.night * 0.75, { lie: g.world.snowy, fall: g.world.wx.snow });
     this.voices(dt);
     this.stepBullets(dt);
     // вспышка и следы пуль гаснут

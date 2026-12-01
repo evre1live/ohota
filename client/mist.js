@@ -32,8 +32,10 @@ void main() {
  * area — { x, z, a, b }: овал, над которым лежит туман; layers — высоты слоёв [y, растяжение];
  * smokeAt — где труба ([x, y, z]) или null.
  */
-export function buildMist(scene, uDet, { area, layers = [[0.4, 1], [0.9, 1.03], [1.5, 1.06], [2.2, 1.1], [3.0, 1.14], [4.0, 1.18], [5.2, 1.22], [6.6, 1.26], [8.2, 1.3]], smokeAt = null } = {}) {
+export function buildMist(scene, uDet, { area, layers = [[0.4, 1], [0.9, 1.03], [1.5, 1.06], [2.2, 1.1], [3.0, 1.14], [4.0, 1.18], [5.2, 1.22], [6.6, 1.26], [8.2, 1.3]], smokeAt = null, steamAt = null } = {}) {
   const smoke = smokeAt ? buildSmoke(scene, smokeAt) : { uCol: { value: new THREE.Color() }, uTime: { value: 0 } };
+  // пар над незамерзающей водой: низкий, широкий, медленный (тот же шейдер, что у дыма, — своя программа не нужна)
+  const steam = steamAt ? buildSmoke(scene, steamAt, { rise: 3.4, size: 1.7, drift: 0.3, n: 18, a: 0.42 }) : null;
   const uniforms = { uDet, uTime: { value: 0 }, uK: { value: 0 }, uCol: { value: new THREE.Color('#e9f1f4') } };
   const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
   const g = new THREE.Group();
@@ -61,11 +63,13 @@ export function buildMist(scene, uDet, { area, layers = [[0.4, 1], [0.9, 1.03], 
       if (color) {
         uniforms.uCol.value.copy(color);
         smoke.uCol.value.copy(color);
+        if (steam) steam.uCol.value.copy(color);
       }
     },
     update(t) {
       uniforms.uTime.value = t;
       smoke.uTime.value = t;
+      if (steam) steam.uTime.value = t;
     }
   };
 }
@@ -73,32 +77,35 @@ export function buildMist(scene, uDet, { area, layers = [[0.4, 1], [0.9, 1.03], 
 // ───── дым из трубы избушки: клубы поднимаются, растут и тают, их сносит ветром ─────
 const SMOKE_VERT = /* glsl */ `
 attribute float aPh;
-uniform float uTime;
+uniform float uTime, uRise, uSize, uDrift;
 uniform vec3 uAt;
 varying vec2 vQ;
 varying float vA;
 void main() {
   float life = fract(uTime * 0.05 + aPh);
-  vec3 at = uAt + vec3(5.5 * life * life + 0.4 * sin(uTime * 0.7 + aPh * 20.0) * life, 15.0 * life - 3.0 * life * life, 1.6 * life * life + 0.35 * cos(uTime * 0.6 + aPh * 13.0) * life);
+  // пар у воды: клуб начинает путь не в одной точке, а по всей полынье
+  vec3 at = uAt + vec3(uSize * 1.6 * sin(aPh * 41.0), 0.0, uSize * 1.6 * cos(aPh * 29.0)) * step(1.2, uSize);
+  at += vec3(uDrift * (5.5 * life * life) + 0.4 * sin(uTime * 0.7 + aPh * 20.0) * life, uRise * life - uRise * 0.2 * life * life, uDrift * 1.6 * life * life + 0.35 * cos(uTime * 0.6 + aPh * 13.0) * life);
   vec4 mv = viewMatrix * vec4(at, 1.0);
-  mv.xy += position.xy * (0.7 + 4.6 * life);
+  mv.xy += position.xy * (0.7 + 4.6 * life) * uSize;
   vQ = position.xy;
   vA = smoothstep(0.0, 0.1, life) * pow(1.0 - life, 1.6);
   gl_Position = projectionMatrix * mv;
 }`;
 const SMOKE_FRAG = /* glsl */ `
 uniform vec3 uCol;
+uniform float uA;
 varying vec2 vQ;
 varying float vA;
 void main() {
   float r = length(vQ) * 2.0;
   if (r >= 1.0) discard;
-  gl_FragColor = vec4(uCol, vA * 0.55 * (1.0 - r * r));
+  gl_FragColor = vec4(uCol, vA * uA * (1.0 - r * r));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-function buildSmoke(scene, at) {
-  const N = 14;
+function buildSmoke(scene, at, { rise = 15, size = 1, drift = 1, n = 14, a = 0.55 } = {}) {
+  const N = n;
   const pos = new Float32Array(N * 12);
   const ph = new Float32Array(N * 4);
   const idx = [];
@@ -114,7 +121,7 @@ function buildSmoke(scene, at) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aPh', new THREE.BufferAttribute(ph, 1));
   g.setIndex(idx);
-  const uniforms = { uTime: { value: 0 }, uCol: { value: new THREE.Color('#e9f1f4') }, uAt: { value: new THREE.Vector3(...at) } };
+  const uniforms = { uTime: { value: 0 }, uCol: { value: new THREE.Color('#e9f1f4') }, uAt: { value: new THREE.Vector3(...at) }, uRise: { value: rise }, uSize: { value: size }, uDrift: { value: drift }, uA: { value: a } };
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG, transparent: true, depthWrite: false, fog: false }));
   m.frustumCulled = false;
   m.renderOrder = 4;

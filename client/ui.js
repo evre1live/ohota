@@ -1,6 +1,7 @@
 // Интерфейс «Охоты»: экран охоты (отряд, цель, компас, карта, здоровье, снаряжение), главный экран и панели.
 import { ANIMALS, ANIMAL_BY_ID, CATS, ITEMS, RARITY, HIT_ZONES, TRACK_NAMES, MAX_PLAYERS, fmtKg, fmtCoins, fmtClock, dayPart, DAY_PARTS } from '../shared/data.js';
 import { LOC } from './loc/id.js';
+import { LOCATIONS } from '../shared/locations.js';
 import { levelInfo, kitStats, rifleBars, chainStep, CHAIN, questText, questCount, questReward, trophyValue, bagValue, priceOf, MEDALS, WEATHER, antlerPoints, ROLES, ROLE_NAME, orderText, orderCount, medalOf } from '../shared/logic.js';
 import { itemIcon, animalIcon, faceIcon, iconHooks } from './icons.js';
 import { heroes } from './hero.js';
@@ -32,6 +33,7 @@ const I = {
   cloud: svg('0 0 24 24', '<path d="M7 18.500a4.500 4.500 0 0 1-.6-9 5.500 5.500 0 0 1 10.700 1.200A4 4 0 0 1 17 18.500z"/>'),
   rain: svg('0 0 24 24', '<path d="M7 14.500a4.500 4.500 0 0 1-.6-9 5.500 5.500 0 0 1 10.700 1.200A4 4 0 0 1 17 14.500z"/><path d="M8 17.500l-1 3.500M12.500 17.500l-1 3.500M17 17.500l-1 3.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   fog: svg('0 0 24 24', '<path d="M3 8h14M6 12h15M3 16h13M8 20h11" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>'),
+  snow: svg('0 0 24 24', '<path d="M7 13.500a4.500 4.500 0 0 1-.6-9 5.500 5.500 0 0 1 10.700 1.200A4 4 0 0 1 17 13.500z"/><circle cx="8" cy="17.300" r="1.300"/><circle cx="12.500" cy="19.300" r="1.300"/><circle cx="17" cy="17.300" r="1.300"/><circle cx="10" cy="21.800" r="1.100"/><circle cx="15" cy="21.800" r="1.100"/>'),
   arrow: svg('0 0 24 24', '<path d="M12 2.500l6.500 9h-4.200V21h-4.600v-9.500H5.500z"/>'),
   target: svg('0 0 24 24', '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3"/><path d="M12 1.500v5M12 17.500v5M1.500 12h5M17.500 12h5"/>', false),
   x: svg('0 0 24 24', '<path d="M6 6l12 12M18 6L6 18"/>', false)
@@ -39,7 +41,7 @@ const I = {
 const ic = (n, cls = '') => `<span class="ic ${cls}">${I[n] || ''}</span>`;
 const coin = (n) => `${ic('coin', 'coin')}${fmtCoins(n)}`;
 const GOAL_ICON = { reach: 'pin', track: 'hoof', spot: 'bino', call: 'call', hunt: 'antl', sell: 'coin' };
-const WX_ICON = { clear: 'sun', cloudy: 'cloud', rain: 'rain', fog: 'fog' };
+const WX_ICON = { clear: 'sun', cloudy: 'cloud', rain: 'rain', fog: 'fog', snow: 'snow', blizzard: 'snow' };
 const SILH = 'filter:brightness(0) invert(.93) sepia(.25)';
 const mmss = (sec) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Math.floor(Math.max(0, sec) % 60)).padStart(2, '0')}`;
 const zoneWord = (z) => (HIT_ZONES[z] ? HIT_ZONES[z].name.toLowerCase() : '');
@@ -112,7 +114,7 @@ export class UI {
     if (s) {
       box.classList.remove('hidden');
       box.classList.toggle('done', !!flash);
-      box.innerHTML = `<span class="gi">${I[GOAL_ICON[s.id]] || I.antl}</span><div><div class="gt">${esc(s.text)}</div>${flash ? `<div class="gs">Готово: +${s.coins} монет, +${s.xp} опыта</div>` : settings.hints !== false && s.hint ? `<div class="gs">${esc(s.hint)}</div>` : ''}</div>`;
+      box.innerHTML = `<span class="gi">${I[s.icon || GOAL_ICON[s.id]] || I.antl}</span><div><div class="gt">${esc(s.text)}</div>${flash ? `<div class="gs">Готово: +${s.coins} монет, +${s.xp} опыта</div>` : settings.hints !== false && s.hint ? `<div class="gs">${esc(s.hint)}</div>` : ''}</div>`;
       qbox.classList.add('hidden');
       return;
     }
@@ -430,7 +432,7 @@ export class UI {
     b.innerHTML = `<div class="th">${info.first ? 'Первый трофей вида' : info.record ? 'Новый рекорд' : info.mine ? 'Трофей в рюкзаке' : 'Трофей отряда'}</div><h2 style="color:${RARITY[a.rar].color}">${a.name}</h2>
       <img src="${animalIcon(tr.sp)}" data-sp="${tr.sp}" alt=""><div class="row">${tags}</div>
       <div class="big"><span class="y">${coin(info.value)}</span>${info.hot ? ' <small class="o">в цене ×1,5</small>' : ''} &nbsp;·&nbsp; <span class="g">+${info.xp} опыта</span></div>
-      <div class="ft">Сдайте трофей егерю на кордоне — монеты за него получите там</div>`;
+      <div class="ft">Сдайте трофей егерю ${LOC.id === 'taiga' ? 'в зимовье' : 'на кордоне'} — монеты за него получите там</div>`;
     this.trophyT = setTimeout(() => b.classList.add('hidden'), 7500);
   }
   clock(h) {
@@ -627,6 +629,8 @@ export class UI {
         <div class="lbl">Имя охотника</div>
         <input class="tx" id="name" maxlength="16" placeholder="Как вас зовут?" value="${esc(typed ?? p.name ?? '')}" autocomplete="off" spellcheck="false">
         ${hs.length ? `<div class="lbl">Герой</div><div class="heroes">${hs.map((h) => `<button class="hero ${p.look && p.look.hero === h.id ? 'on' : ''}" data-a="hero" data-id="${h.id}" title="${esc(h.name)}" style="background-image:url(${h.face || ''})"></button>`).join('')}</div>` : ''}
+        <div class="lbl">Место охоты</div>
+        <div class="locs">${LOCATIONS.map((l) => `<button class="locb ${l.id === LOC.id ? 'on' : ''}" data-a="loc" data-id="${l.id}" style="background-image:linear-gradient(180deg,rgba(8,14,12,.05),rgba(8,14,12,.78)),url(img/loc-${l.id}.jpg)"><b>${esc(l.name)}</b><span>${esc(l.sub)}</span></button>`).join('')}</div>
         <button class="btn pri" data-a="solo">Одиночная охота</button>
         ${g.offline ? '' : `<div class="row"><button class="btn" data-a="create">Собрать отряд</button></div>
         <div class="row"><input class="tx code" id="code" maxlength="4" placeholder="КОД" value="${esc(code)}" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">Войти по коду</button></div>`}
@@ -679,7 +683,7 @@ export class UI {
     const g = this.g;
     const role = g.profile.role || '';
     const roles = g.solo ? '' : `<div class="tnote">Роль в отряде: загонщики стучат (H) и гонят зверя на стрелков; стрелок на номере стоит тихо — зверь замечает его позже. Зверь из загона засчитывается и загонщику.</div><div class="roles">${ROLES.map((r) => `<button class="btn sm ${r === role ? 'on' : ''}" data-a="role" data-p="${r}">${ROLE_NAME[r]}</button>`).join('')}</div>`;
-    const room = g.solo ? '' : `<div class="code"><span>Код отряда</span><b>${esc(g.code)}</b><span style="flex:1"></span><button class="btn sm" data-a="copy">Скопировать ссылку</button></div><div class="tnote">Отправьте ссылку друзьям — они появятся на кордоне. В отряде до ${MAX_PLAYERS} охотников.</div>${roles}`;
+    const room = g.solo ? '' : `<div class="code"><span>Код отряда</span><b>${esc(g.code)}</b><span style="flex:1"></span><button class="btn sm" data-a="copy">Скопировать ссылку</button></div><div class="tnote">Отправьте ссылку друзьям — они появятся ${LOC.id === 'taiga' ? 'у зимовья' : 'на кордоне'}. В отряде до ${MAX_PLAYERS} охотников.</div>${roles}`;
     this.frame('Привал', `<div class="pause">${room}
       <button class="btn pri" data-a="close">Продолжить охоту</button>
       <button class="btn" data-a="open" data-p="map">Карта долины</button>
@@ -868,14 +872,15 @@ export class UI {
   renderHelp() {
     const first = this.popts && this.popts.first;
     const k = (key, text) => `<kbd>${key}</kbd><span>${text}</span>`;
-    this.frame(first ? 'Добро пожаловать на кордон' : 'Как играть', `<div class="help">
+    const W = LOC.id === 'taiga';
+    this.frame(first ? (W ? 'Добро пожаловать в зимовье' : 'Добро пожаловать на кордон') : 'Как играть', `<div class="help">
       <h3>Охота — это терпение</h3>
-      <ol><li>Идите по тропе к <b>Маральей пади</b> и ищите <b>следы</b>: у следа удерживайте <kbd>E</kbd> — узнаете, кто прошёл, давно ли и куда.</li>
+      <ol><li>${W ? 'Идите по зимнику к <b>ернику</b> и <b>солонцу</b> и читайте <b>следы</b> на снегу' : 'Идите по тропе к <b>Маральей пади</b> и ищите <b>следы</b>'}: у следа удерживайте <kbd>E</kbd> — узнаете, кто прошёл, давно ли и куда.</li>
       <li>Заметив зверя, возьмите <b>бинокль</b> (<kbd>2</kbd>): подержите его на звере — узнаете вид; <kbd>Q</kbd> — отметить для отряда.</li>
       <li>Зверь <b>слышит шаги, видит движение и чует запах по ветру</b>. Идите крадучись (<kbd>C</kbd>), заходите так, чтобы ветер дул от зверя к вам (стрелка «ветер» под картой).</li>
-      <li><b>Манок</b> (<kbd>3</kbd>) подзывает быков: марал отзовётся рёвом и выйдет на голос.</li>
+      ${W ? '<li>На <b>лабазе</b> у солонца (<kbd>E</kbd> у лестницы) вас не учуют и не увидят: лоси и косули выходят к соли на заре и в сумерках.</li>' : '<li><b>Манок</b> (<kbd>3</kbd>) подзывает быков: марал отзовётся рёвом и выйдет на голос.</li>'}
       <li>Цельтесь (<b>правая кнопка</b>) <b>по лопатке или в шею</b> — это чистый выстрел. <kbd>Shift</kbd> — задержать дыхание. На дальних дистанциях берите выше.</li>
-      <li>Заберите трофей (<kbd>E</kbd> у туши) и несите <b>егерю на кордон</b>: за монеты там покупают карабины, оптику, манки и рюкзаки.</li></ol>
+      <li>Заберите трофей (<kbd>E</kbd> у туши) и несите <b>егерю ${W ? 'в зимовье' : 'на кордон'}</b>: за монеты там покупают карабины, оптику, манки и рюкзаки.</li></ol>
       <h3>Клавиши</h3>
       <div class="keys">${k('W A S D', 'идти')}${k('Shift', 'бежать · в прицеле — задержать дыхание')}${k('C', 'красться')}${k('Пробел', 'прыжок')}
       ${k('1 2 3', 'карабин, бинокль, манок')}${k('G', 'колесо выбора (удерживать)')}${k('ЛКМ', 'выстрел · трубить в манок')}${k('ПКМ', 'прицел · бинокль к глазам')}
@@ -883,10 +888,13 @@ export class UI {
       ${k('I', 'рюкзак')}${k('J', 'журнал')}${k('Enter', 'чат')}${k('V', 'голос')}${k('Esc', 'привал (меню)')}${k('F3', 'счётчик кадров')}</div>
       <h3>Отряд</h3>
       <p>В меню привала (<kbd>Esc</kbd>) выберите роль. <b>Загонщики</b> заходят за зверя и стучат (<kbd>H</kbd>): звери в восьмидесяти метрах уходят прочь — на <b>стрелков на номерах</b>, которые стоят не шевелясь (так зверь замечает их позже). Зверь, добытый из загона, засчитывается и загонщику — четверть цены и треть опыта. Когда в долине двое и больше, егерь даёт <b>общий заказ</b> с часами: награда каждому, кто в долине. Лучшие трофеи попадают в <b>рекорды долины</b> — они на доске у прилавка и в журнале.</p>
-      <h3>Река</h3>
-      <p>Рябинку можно перейти вброд в любом месте — по пояс, медленно и с плеском: зверь слышит издалека. Тише и быстрее — по мосту или через <b>Каменный брод</b>, где вода по щиколотку; там же переходит реку стадо. В озеро и в омут под водопадом зайти можно только по пояс.</p>
-      <h3>Звери долины</h3>
-      <p>Маралы и маралухи пасутся в пади на заре и под вечер, днём уходят в лес и к водопою у брода. Косули держатся опушек, лиса мышкует в лугах, волки выходят в сумерках — раненый волк может броситься. Заяц лежит в траве до последнего, глухарь на заре токует в бору — подходите, пока он «точит». На гону быки перекликаются и сходятся рогами: в схватке они почти не слышат. <b>Медведь</b> кормится в Северо-восточном бору и чует лучше всех — раненый или застигнутый вплотную бросается; <b>кабаны</b> ночью роют луг у Северного бора, раненый кабан тоже бросается. <b>Царь-марал</b> появляется только на рассвете и на закате.</p></div>`, {
+      <h3>Погода</h3>
+      <p>Погода меняется сама. <b>Дождь</b> глушит шаги, но и видно хуже; в <b>тумане</b> зверь подпускает ближе; под тучами выходит охотнее. <b>Снег</b> глушит лес и шаги, а свежие следы на нём видны издалека — зато снегопад заметает старые.</p>
+      ${W ? `<h3>Лёд</h3>
+      <p>Студёная и Ледяное озеро скованы льдом — лёд держит и охотника, и зверя, по нему ходят напрямик. Не замерзает только <b>Тёплый ключ</b> у истока: там полынья, к ней звери ходят на водопой.</p>` : `<h3>Река</h3>
+      <p>Рябинку можно перейти вброд в любом месте — по пояс, медленно и с плеском: зверь слышит издалека. Тише и быстрее — по мосту или через <b>Каменный брод</b>, где вода по щиколотку; там же переходит реку стадо. В озеро и в омут под водопадом зайти можно только по пояс.</p>`}
+      <h3>Звери ${W ? 'пади' : 'долины'}</h3>
+      ${W ? `<p><b>Лоси</b> на заре и в сумерках кормятся на ернике и ходят на солонец, днём лежат в ельнике. Видят плохо, но слышат и чуют лучше всех — раненый лось может развернуться и броситься. <b>Рысь</b> днём лежит у Каменных столбов, в сумерках уходит в гарь за зайцами — увидеть её уже удача. Беляк зимой белый, волчья стая днём лежит в Волчьей балке, кабаны роют снег у Тёплого ключа. В <b>метель</b> зверь не слышит шагов — но и вы его не увидите.</p>` : `<p>Маралы и маралухи пасутся в пади на заре и под вечер, днём уходят в лес и к водопою у брода. Косули держатся опушек, лиса мышкует в лугах, волки выходят в сумерках — раненый волк может броситься. Заяц лежит в траве до последнего, глухарь на заре токует в бору — подходите, пока он «точит». На гону быки перекликаются и сходятся рогами: в схватке они почти не слышат. <b>Медведь</b> кормится в Северо-восточном бору и чует лучше всех — раненый или застигнутый вплотную бросается; <b>кабаны</b> ночью роют луг у Северного бора, раненый кабан тоже бросается. <b>Царь-марал</b> появляется только на рассвете и на закате.</p>`}</div>`, {
       cls: 'mid', foot: `<button class="btn pri" data-a="${first ? 'close' : 'back'}">${first ? 'В долину' : 'Понятно'}</button>`
     });
   }
@@ -988,6 +996,7 @@ export class UI {
         break;
       }
       case 'hero': name(); g.setHero(t.dataset.id); break;
+      case 'loc': name(); g.goLoc(t.dataset.id); break;
       case 'open': name(); this.openPanel(t.dataset.p, { from: this.panel }); break;
       case 'close': this.closePanel(); break;
       case 'back': if (g.state === 'world' && this.popts && this.popts.from === 'pause') this.openPanel('pause'); else this.closePanel(); break;

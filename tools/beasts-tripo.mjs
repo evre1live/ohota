@@ -1,5 +1,6 @@
-// Медведь и кабан из Tripo → public/models/fauna/<id>.glb и записи в fauna.json.
-//   node tools/beasts-tripo.mjs [bear] [boar]        (без имён — оба)
+globalThis.self = globalThis;
+// Медведь, кабан, лось и рысь из Tripo → public/models/fauna/<id>.glb и записи в fauna.json.
+//   node tools/beasts-tripo.mjs [bear] [boar] [moose] [lynx]        (без имён — все)
 // Исходник — модель Tripo со скелетом четвероногого и его походкой: art/tripo/raw/beast-<id>-walk.glb (вне репозитория;
 // делается так: node tools/tripo.mjs concept|model|rig|anim beast-<id>, описания — art/models.json).
 // Здесь модель приводится к виду остальных зверей:
@@ -33,9 +34,31 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 // len — длина зверя от носа до хвоста, м (у модели Tripo — 1); walk — скорость шага, м/с (как в shared/data.js);
 // foot — по какой кости мерить скольжение лап; head — кости головы (шея и голова), их и поворачиваем;
 // grazeH — насколько опустить голову к земле (рад); tail — хвост (машет в стойке); stride — во сколько раз шире шаг Tripo
+// fwd: 'auto' — куда смотрит модель, считается по скелету (от задних лап к передним): у медведя и кабана Tripo отдал
+// модель носом в +X, а лось и рысь лежат в файле так, как их нарисовал образец — носом в +Z и вполоборота
 const BEASTS = {
   bear: { len: 2.0, walk: 1.0, stride: 1.4, foot: '0_Left_Limb_3', head: ['Head_0', 'Head_1'], grazeH: [-0.75, -0.3], tail: [] },
-  boar: { len: 1.5, walk: 0.9, stride: 1.4, foot: '0_Left_Limb_4', head: ['Head_0'], grazeH: [-0.95], tail: ['Tail_0', 'Tail_1'], ears: ['bone_7', 'bone_8'] }
+  boar: { len: 1.5, walk: 0.9, stride: 1.4, foot: '0_Left_Limb_4', head: ['Head_0'], grazeH: [-0.95], tail: ['Tail_0', 'Tail_1'], ears: ['bone_7', 'bone_8'] },
+  moose: {
+    len: 2.8, walk: 1.3, stride: 1.35, foot: '0_Left_Limb_4', head: ['Head_0', 'Head_1'], grazeH: [-0.6, -0.3], tail: ['bone_29', 'bone_30'], fwd: 'auto',
+    // у лося Tripo нарисовал белый «зайчий» хвост: у настоящего он короткий и тёмный, как спина
+    fixTail: (mesh, F, lo, hi) => {
+      const pos = mesh.geometry.attributes.position, col = mesh.geometry.attributes.color;
+      if (!col) return;
+      const p = new THREE.Vector3();
+      let n = 0;
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        if (p.dot(F) > lo + 0.09 * (hi - lo) || p.y < 0.5) continue;
+        const l = 0.2126 * col.getX(i) + 0.7152 * col.getY(i) + 0.0722 * col.getZ(i);
+        if (l < 0.12) continue;
+        col.setXYZ(i, 0.034, 0.022, 0.016);
+        n++;
+      }
+      console.log(`  хвост: перекрашено ${n} вершин`);
+    }
+  },
+  lynx: { len: 1.1, walk: 1.0, stride: 1.3, foot: '1_Left_Limb_3', head: ['Head_0', 'Head_1'], grazeH: [-0.7, -0.35], tail: ['bone_22', 'bone_23'], fwd: 'auto' }
 };
 
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -71,7 +94,8 @@ async function bakeColors(file) {
 }
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const AX = { x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1) }; // оси модели Tripo: вперёд +X, вверх +Y, вправо +Z
+// оси модели: x — вперёд (нос), y — вверх, z — вправо. У медведя и кабана это оси файла Tripo; у лося и рыси — свои (fwd)
+let AX = { x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1) };
 const Q = (axis, a) => new THREE.Quaternion().setFromAxisAngle(AX[axis], a);
 
 async function build(id) {
@@ -84,6 +108,33 @@ async function build(id) {
   scene.traverse((o) => o.isBone && (bones[o.name.replace(/^tripo/, '')] = o));
   const mesh = scene.getObjectByProperty('isSkinnedMesh', true);
   const rootBone = bones.Root;
+  // куда смотрит модель: от середины задних лап к середине передних (в плоскости земли)
+  AX = { x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, 1) };
+  if (B.fwd === 'auto') {
+    const mid = (re) => {
+      const v = V(0, 0, 0);
+      let n = 0;
+      for (const [k, b] of Object.entries(bones)) if (re.test(k)) (v.add(b.getWorldPosition(V(0, 0, 0))), n++);
+      return v.multiplyScalar(1 / Math.max(1, n));
+    };
+    const f = mid(/^0_(Left|Right)_Limb_0$/).sub(mid(/^1_(Left|Right)_Limb_0$/));
+    f.y = 0;
+    f.normalize();
+    AX = { x: f, y: V(0, 1, 0), z: f.clone().cross(V(0, 1, 0)).normalize() };
+  }
+  const F = AX.x;
+  // длина зверя вдоль «вперёд» в единицах модели: под неё подгоняется масштаб (len — в метрах)
+  let lo = Infinity, hi = -Infinity;
+  {
+    const pos = mesh.geometry.attributes.position, p = V(0, 0, 0);
+    for (let i = 0; i < pos.count; i++) {
+      const d = p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).dot(F);
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+    }
+  }
+  const scale = B.fwd === 'auto' ? B.len / (hi - lo) : B.len;
+  if (B.fixTail) B.fixTail(mesh, F, lo, hi);
   // покой: локальный поворот и место каждой кости, её поворот в осях модели
   const REST = {};
   for (const [k, b] of Object.entries(bones)) REST[k] = { q: b.quaternion.clone(), p: b.position.clone(), W: b.getWorldQuaternion(new THREE.Quaternion()) };
@@ -122,7 +173,7 @@ async function build(id) {
     mixer.setTime(t);
     scene.updateMatrixWorld(true);
     const p = foot.getWorldPosition(new THREE.Vector3());
-    S.push([t, p.x, p.y]);
+    S.push([t, p.dot(F), p.y]);
   }
   mixer.stopAllAction();
   const ymin = Math.min(...S.map((s) => s[2]));
@@ -137,7 +188,7 @@ async function build(id) {
     }
   }
   const vFoot = back / Math.max(1e-6, backT); // единиц модели в секунду, клип — в своём темпе
-  const k = (vFoot * B.len) / B.walk; // во сколько раз растянуть клип, чтобы на шаге зверя лапа не скользила
+  const k = (vFoot * scale) / B.walk; // во сколько раз растянуть клип, чтобы на шаге зверя лапа не скользила
   // у всех треков клипа один и тот же массив времён (так его отдаёт GLTFLoader) — каждому свою копию
   for (const tr of walk.tracks) tr.times = Float32Array.from(tr.times, (t) => t * k);
   walk.resetDuration();
@@ -282,11 +333,12 @@ async function build(id) {
   // нос в +Z, метры: модель Tripo смотрит в +X и длиной 1
   const wrap = new THREE.Group();
   wrap.name = id;
-  wrap.rotation.y = -Math.PI / 2;
-  wrap.scale.setScalar(B.len);
+  wrap.rotation.y = B.fwd === 'auto' ? -Math.atan2(F.x, F.z) : -Math.PI / 2;
+  wrap.scale.setScalar(scale);
   wrap.add(scene);
   wrap.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(wrap);
+  // повёрнутая модель: рамка по самим вершинам (рамка повёрнутой рамки шире зверя)
+  const box = new THREE.Box3().setFromObject(wrap, B.fwd === 'auto');
   const out = await new Promise((ok, no) => new GLTFExporter().parse(wrap, ok, no, { binary: true, animations: clips }));
   const doc = await io.readBinary(new Uint8Array(out));
   await doc.transform(dedup(), prune(), resample(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));

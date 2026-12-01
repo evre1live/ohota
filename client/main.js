@@ -21,11 +21,13 @@ import { UI } from './ui.js';
 import { loadProfile, saveProfile, saveProfileNow, lockProfile, hooks as profileHooks, settings, saveSettings, session } from './profile.js';
 import { Cloud } from './cloud.js';
 import { S, FLAG, markColor } from './proto.js';
-import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, cordonAt, groundH, MEADOW, LAKE, riverD, lakeD, blocksAt, canWalk, slopeAt } from './terrain.js';
+import { MAP_VIEW, FALLS, CAMPFIRE, SPAWNS, CORDON, HAS, cordonAt, groundH, MEADOW, LAKE, riverD, lakeD, blocksAt, canWalk, slopeAt } from './terrain.js';
 import { SITES } from './scenery.js';
 import { LOC_ID, LOC } from './loc/id.js';
+import { LOC_BY_ID, DEFAULT_LOC } from '../shared/locations.js';
+import { landOf } from '../shared/lands.js';
 import { ITEMS, ANIMALS, ANIMAL_BY_ID, clockHours, fmtCoins } from '../shared/data.js';
-import { levelInfo, marketState, weatherAt, WEATHER, newProfile, exportSave, importSave, buy as buyItem, equip as equipItem, sell as sellBag, chainEvent, chainStep, questEvent, syncQuests, questDay, questText, ammoRelief, hashStr, ROLES } from '../shared/logic.js';
+import { levelInfo, marketState, weatherAt, WEATHER, newProfile, exportSave, importSave, buy as buyItem, equip as equipItem, sell as sellBag, chainEvent, chainStep, setChainLoc, questEvent, syncQuests, questDay, questText, ammoRelief, hashStr, ROLES } from '../shared/logic.js';
 import { $, esc, clamp, damp, isTouch } from './util.js';
 import { Perf, isSoftware, newTuner, tuneStep, longShare, pickQuality, scaleFor, TARGET_MS, UP_WORK_MS, yieldNow } from './perf.js';
 import { surfaceU } from './surface.js';
@@ -33,6 +35,8 @@ import { initCache, wakeServer } from './offline.js';
 import { itemIcon, animalIcon, modelShot } from './icons.js';
 import { Board } from './board.js';
 import { recs, syncRecords, onRecords } from './records.js';
+
+setChainLoc(LOC_ID); // первая охота: свои цели у каждой локации (shared/logic.js)
 
 const MENU_HOUR = 18.2; // который час на главном экране: золотой час над долиной
 const TITLE_A = 3.4; // с какой стороны смотрим на кордон на главном экране (угол дуги, рад)
@@ -123,7 +127,8 @@ class Game {
     this.audio.wantTapes(['hunt']); // шаги, удары пули, а со временем выстрел и голоса зверей — грузятся с первым звуком
     // звук места: лес у реки — птицы днём, сверчки ночью, гагары на озере на заре
     // forest — записанный лес по часам (утро, день, вечер; audio.js), пока его нет — синтезированные птицы
-    this.audio.site = { surf: 0.12, gulls: false, birds: 'forest', forest: 1, beds: { lake: [0.3, 0.14, 0.4] }, loons: true };
+    // зимой лес молчит: ни птиц, ни сверчков — ветер в ельнике и «поющий» на морозе лёд
+    this.audio.site = LOC.wx.snow ? { surf: 0, gulls: false, birds: false, forest: 0, crickets: 0, beds: {}, loons: false, ice: true } : { surf: 0.12, gulls: false, birds: 'forest', forest: 1, beds: { lake: [0.3, 0.14, 0.4] }, loons: true };
     this.audio.setMusicStyle('pine');
     // шаги: трава, галька у воды, доски моста, вода по колено
     this.player.onStep = (land) => {
@@ -132,7 +137,7 @@ class Game {
         this.audio.splash(0.3 + p.wade * 0.5, land ? 0.45 : 0.2);
         this.fx.ripple(p.x, p.z, 0.6 + p.wade, 0.9);
         if (this.fauna.scare) this.fauna.scare(p.x, p.z, 2.8);
-      } else this.audio.footstep(p.onDeck || p.perch ? 'wood' : p.wade > 0.12 ? 'water' : groundH(p.x, p.z) < 0.5 ? 'stone' : 'grass', land, p.crouch);
+      } else this.audio.footstep(p.onDeck || p.perch ? 'wood' : p.wade > 0.12 ? 'water' : this.world.snowy > 0.35 ? 'snow' : groundH(p.x, p.z) < 0.5 ? 'stone' : 'grass', land, p.crouch);
     };
     this.state = 'title';
     this.solo = false;
@@ -325,6 +330,18 @@ class Game {
   netHandlers() {
     return {
       joined: (m, back) => {
+        // отряд охотится на другой локации: открываем страницу её мира и входим заново (жетон входа — в сессии)
+        if (m.loc && m.loc !== LOC_ID && LOC_BY_ID[m.loc]) {
+          session.set({ code: m.code, token: m.token, at: Date.now() });
+          const q = new URLSearchParams(location.search);
+          if (m.loc === DEFAULT_LOC) q.delete('loc');
+          else q.set('loc', m.loc);
+          q.set('room', m.code);
+          q.set('go', '1');
+          this.ui.toast(`Отряд охотится: ${LOC_BY_ID[m.loc].name}. ${LOC_BY_ID[m.loc].say.build}`, 'gold', 4000);
+          setTimeout(() => location.assign('?' + q.toString()), 200);
+          return;
+        }
         this.code = m.code;
         this.seed = m.seed;
         this.t0 = m.t0;
@@ -477,6 +494,19 @@ class Game {
       this.ui.toast(v.muted ? 'Микрофон выключен' : 'Микрофон включён', v.muted ? '' : 'good', 1400);
     }
   }
+  /** Сменить место охоты: мир строится один раз на страницу — открываем её заново с ?loc= (у кряжа — без него). */
+  goLoc(id) {
+    if (id === LOC_ID || !LOC_BY_ID[id]) return;
+    saveProfile(this.profile);
+    const q = new URLSearchParams(location.search);
+    q.delete('room');
+    q.delete('go');
+    if (id === DEFAULT_LOC) q.delete('loc');
+    else q.set('loc', id);
+    const s = q.toString();
+    this.ui.toast(`${LOC_BY_ID[id].say.build}`, 'gold', 4000);
+    setTimeout(() => location.assign(s ? '?' + s : location.pathname), 120);
+  }
   copyLink() {
     const url = `${location.origin}/${roomUrl(this.code).replace(/^\//, '')}`;
     const done = () => this.ui.toast(`Ссылка скопирована: ${url}`, 'good', 3500);
@@ -591,8 +621,9 @@ class Game {
       pl.crouch = false;
       if (!this.towerSaid) {
         this.towerSaid = true;
-        this.ui.toast('С вышки долина как на ладони — и запах сюда не доносит. Бинокль — клавиша 2', 'gold', 5200);
+        this.ui.toast(HAS.taiga ? 'С лабаза солонец как на ладони — и запах сюда не доносит. Сидите тихо, бинокль — клавиша 2' : 'С вышки долина как на ладони — и запах сюда не доносит. Бинокль — клавиша 2', 'gold', 5200);
       }
+      this.progress({ t: 'climb' });
     } else {
       pl.perch = null;
       pl.x = L.x;
@@ -1070,11 +1101,12 @@ class Game {
     const world = this.state === 'world';
     // Главный экран — всегда в золотой час; часы долины идут своим чередом (смену света прикрывает затемнение)
     this.hours = this.fixedHour != null ? this.fixedHour : world ? clockHours(Math.max(0, T), LOC.start ?? 6.4, LOC.dayShare) : MENU_HOUR + 0.1 * Math.sin(now * 0.00002);
-    const wx = (this.weather = world ? weatherAt(this.seed, Math.max(0, T), this.forceWx) : weatherAt('title', 0, this.forceWx));
+    const wx = (this.weather = world ? weatherAt(this.seed, Math.max(0, T), this.forceWx, LOC.wx.odds) : weatherAt('title', 0, this.forceWx));
     this.world.setWeather(wx, this.wxSeed === this.seed ? dt : 0);
     this.wxSeed = this.seed;
-    this.audio.rain(wx.rain, wx.wind);
-    this.audio.wet = wx.rain;
+    this.audio.rain(wx.rain, LOC.wx.snow ? Math.min(1, wx.wind + 0.32) : wx.wind);
+    // в снегопад лес затихает почти как в дождь: птицы молчат, снег глушит
+    this.audio.wet = Math.max(wx.rain, (wx.snow || 0) * 0.7);
     this.world.setClock(this.hours);
     heroRim.uRimCol.value.copy(this.world.rim);
     heroRim.uRimDir.value.copy(this.world.lightDir).transformDirection(this.camera.matrixWorldInverse);
@@ -1206,7 +1238,7 @@ class Game {
       this.market();
       if (wx.kind !== this.wxKind) {
         const w = WEATHER[wx.kind];
-        if (this.wxKind) ui.feed({ clear: 'Распогодилось — снова солнце', cloudy: 'Небо затянуло: зверь выходит охотнее', rain: 'Пошёл дождь: шаги не слышны, но и видно хуже', fog: 'Лёг туман: зверь подпускает ближе' }[wx.kind] || w.name);
+        if (this.wxKind) ui.feed({ clear: 'Распогодилось — снова солнце', cloudy: 'Небо затянуло: зверь выходит охотнее', rain: 'Пошёл дождь: шаги не слышны, но и видно хуже', fog: LOC.wx.snow ? 'Лёг морозный туман: зверь подпускает ближе' : 'Лёг туман: зверь подпускает ближе', snow: LOC.wx.snow ? 'Пошёл снег: свежие следы видны издалека, старые заметает' : 'Пошёл снег: шаги тише, свежие следы видны издалека', blizzard: 'Метель: зверь не слышит шагов — но и вы его не увидите' }[wx.kind] || w.name);
         this.wxKind = wx.kind;
       }
       if ((this.questT = (this.questT || 0) + 1) % 200 === 0 && this.syncQuests()) ui.toast('Новый день — новые задания егеря (I)', 'gold', 4000);
@@ -1388,6 +1420,10 @@ class Game {
         this.warmShown = this.warmDraw();
         await yieldNow();
         await one();
+        if (this.warmBeasts && this.state === 'title') {
+          this.warmBeasts = false;
+          this.hunt.animals.clear();
+        }
         const gl = this.gfx.renderer.getContext();
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       } else if (this.auto && !this.params.get('q') && settings.autoQ && settings.autoQ.gpu === this.perf.gpu) {
@@ -1404,7 +1440,9 @@ class Game {
     this.gfx.warmFast = false;
     // картинки зверей — заранее и по одной: карточка трофея и журнал откроются уже с ними. Только после подбора
     // качества: их рисует второй холст на той же видеокарте, и замер кадров от этого завышался.
-    ANIMALS.forEach((a, i) => setTimeout(() => animalIcon(a.id), 1500 + i * 700));
+    // сперва звери этой локации, чужие (для журнала) — потом и реже: их модели качаются только ради значка
+    const here = new Set(landOf(LOC_ID).HERDS.flatMap((h) => h.list));
+    [...ANIMALS.filter((a) => here.has(a.id)), ...ANIMALS.filter((a) => !here.has(a.id))].forEach((a, i) => setTimeout(() => animalIcon(a.id), 1500 + i * 700 + (here.has(a.id) ? 0 : 12000)));
     // доске у прилавка — тоже только теперь (значки дорисуются и щит перерисуется сам)
     setTimeout(() => {
       this.board.iconsOk = true;
@@ -1423,9 +1461,14 @@ class Game {
   }
   /** По одному зверю каждого вида — невидимо в сцене: шейдеры скелетных моделей соберутся за заставкой. */
   warmHerd() {
-    const rows = [[-1, 0, 0, 0, 0, 0, 0, 0, 200, 50], [-2, 1, 3, 0, 0, 0, 0, 0, 150, 50], [-3, 3, 6, 0, 0, 0, 0, 0, 7, 50], [-4, 4, 9, 0, 0, 0, 0, 0, 40, 50]];
+    // по одному зверю четырёх видов этой локации (чужие модели не качаем): индекс вида — как в снимке стада
+    const here = [...new Set(landOf(LOC_ID).HERDS.flatMap((h) => h.list))].map((id) => ANIMALS.findIndex((a) => a.id === id)).filter((i) => i >= 0).slice(0, 4);
+    const rows = here.map((sp, i) => [-1 - i, sp, i * 3, 0, 0, 0, 0, 0, ANIMALS[sp].w[0], 50]);
     if (this.state === 'title') this.hunt.animals.sync(rows);
-    setTimeout(() => this.state === 'title' && this.hunt.animals.clear(), 4000);
+    // убираем их после кадра «первого показа» (warmDraw): прежние 4 секунды истекали раньше — подготовка видеокарты
+    // и подбор качества идут дольше, и шейдеры шкуры и её тени собирались уже при входе в долину
+    this.warmBeasts = true;
+    setTimeout(() => this.state === 'title' && this.warmBeasts && ((this.warmBeasts = false), this.hunt.animals.clear()), 60000);
     // значки снаряжения для пояса: их рисует отдельный маленький холст, и его шейдеры тоже лучше собрать за заставкой
     try {
       const e = this.profile.equip || {};

@@ -1,9 +1,10 @@
 // Мир «Рябинового кряжа»: рельеф, небо, облака, свет по времени суток — и сборка всего остального.
 import * as THREE from 'three';
 import { clamp, lerp, sstep, damp, fbm2, canvasTex, rng, TAU, isTouch } from './util.js';
-import { groundH, MAP_VIEW, DECKS, HAS, CORDON, TOWER, LAKE, RIVER, TRAILS, BRIDGE, cordonAt, trailD, valleyD, woodK } from './terrain.js';
+import { groundH, MAP_VIEW, DECKS, HAS, CORDON, TOWER, LAKE, RIVER, TRAILS, BRIDGE, SPRING, cordonAt, trailD, valleyD, woodK, iceK, burnK } from './terrain.js';
 import { LOC } from './loc/id.js';
 import { ridgeTint, buildRidgeTerrain } from './loc/ridge-world.js';
+import { taigaTint, buildTaigaTerrain } from './loc/taiga-world.js';
 import { buildMist } from './mist.js';
 import { createWater, createFoamRings, sea } from './water.js';
 import { buildScenery, FOAM_SPOTS } from './scenery.js';
@@ -12,7 +13,7 @@ import { patchSurface, surfaceU, detailTexture, loadPaint, detail } from './surf
 import { ENV } from './envmodels.js';
 import { GrassField } from './grass.js';
 import { Flags, SunRays } from './flags.js';
-import { Rain } from './weather.js';
+import { Rain, Snow } from './weather.js';
 import { PAL } from './palette.js';
 import { NightFx } from './nightfx.js';
 import { skyU } from './skylight.js';
@@ -55,9 +56,10 @@ export function moonDirection(h, out) {
   return out.set(Math.cos(phi) * 0.82, low + arc * Math.sin(phi), -(0.38 + 0.42 * Math.sin(phi))).normalize();
 }
 
-const TERRAIN_MAT = patchSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), { terrain: true });
-/** Краски земли — у локации свои (loc/ridge-world.js). */
-const groundTint = ridgeTint;
+// зимой у рельефа своя программа: лёд вместо песка (surface.js, ICE_TERRAIN) — на странице она одна, лишней нет
+const TERRAIN_MAT = patchSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), { terrain: true, ice: !!HAS.taiga });
+/** Краски земли — у локации свои (loc/ridge-world.js, loc/taiga-world.js). */
+const groundTint = HAS.taiga ? taigaTint : ridgeTint;
 const _w = [0, 0, 1, 0];
 /** Цвет земли в точке и сколько там травы (0…1) — для пучков травы (grass.js). На склонах, где проступает камень, травы нет. */
 function grassTint(x, z, c) {
@@ -67,6 +69,8 @@ function grassTint(x, z, c) {
   const ny = (2 * e) / Math.hypot(dx, 2 * e, dz);
   if (ny < 0.78) return 0;
   groundTint(c, x, groundH(x, z), z, ny, _w);
+  // зимой из-под снега торчит сухая трава: соломенная, а не цвета снега под ней
+  if (HAS.taiga) c.setRGB(0.62 + 0.1 * fbm2(x * 0.3, z * 0.3, 2), 0.52 + 0.06 * fbm2(x * 0.3 + 5, z * 0.3, 2), 0.32);
   return _w[0];
 }
 const _gc = new THREE.Color();
@@ -263,7 +267,7 @@ export class World {
   constructor() {
     const scene = (this.scene = new THREE.Scene());
     scene.fog = new THREE.Fog('#a9dcff', 170, 1700);
-    this.terrain = buildRidgeTerrain(buildGround);
+    this.terrain = (HAS.taiga ? buildTaigaTerrain : buildRidgeTerrain)(buildGround);
     scene.add(this.terrain);
     this.water = createWater();
     scene.add(this.water.mesh);
@@ -349,7 +353,8 @@ export class World {
     this.mist = buildMist(scene, surfaceU.uDet, {
       area: { x: -14, z: 6, a: 196, b: 190 },
       layers: [[0.5, 1], [1.0, 1.01], [1.6, 1.02], [2.3, 1.03], [3.1, 1.04]],
-      smokeAt: [cx, CORDON.y + 6.5, cz]
+      smokeAt: [cx, CORDON.y + 6.5, cz],
+      steamAt: SPRING ? [SPRING.x, 0.3, SPRING.z] : null
     });
     this.fireflies = null;
     this.rings = FOAM_SPOTS.length ? createFoamRings(FOAM_SPOTS, this.water.uniforms) : null;
@@ -360,9 +365,11 @@ export class World {
     this.hours = 12;
     this.exposure = 1;
     // погода: насколько затянуто небо, дождь, туман, ветер (0…1) — меняются плавно
-    this.wx = { cover: 0, rain: 0, fog: 0, wind: 0.2 };
+    this.wx = { cover: 0, rain: 0, snow: 0, fog: 0, wind: 0.2 };
     this.wet = 0;
+    this.snowy = 0; // сколько снега лежит: копится, пока идёт снег, тает медленно
     this.rain = new Rain(scene);
+    this.snowfall = new Snow(scene);
     // Воздух и лучи солнца для итогового прохода «высокого» качества (gfx.js): свечение воздуха в сторону солнца,
     // дымка над водой, лучи из-за скал и крон. postRays — лучи считает итоговый проход (ставит игра).
     this.atmo = { sunDir: new THREE.Vector3(0, 1, 0), rayCol: new THREE.Color(), rays: 0, haze: new THREE.Color(), mist: new THREE.Color(), mistK: 0, hazeL: 1 / 650, mistH: 1 / 7, mistL: 1 / 900 };
@@ -373,9 +380,13 @@ export class World {
   /** Погода: w — { cover, rain, fog, wind } от 0 до 1. Значения подтягиваются плавно; dt = 0 — поставить сразу. */
   setWeather(w, dt = 0) {
     const c = this.wx;
-    for (const k of ['cover', 'rain', 'fog', 'wind']) c[k] = dt > 0 ? damp(c[k], w[k] || 0, 0.9, dt) : w[k] || 0;
+    for (const k of ['cover', 'rain', 'snow', 'fog', 'wind']) c[k] = dt > 0 ? damp(c[k], w[k] || 0, 0.9, dt) : w[k] || 0;
     // доски и камни намокают за четверть минуты, а сохнут больше минуты
     this.wet = dt > 0 ? damp(this.wet, c.rain, c.rain > this.wet ? 0.07 : 0.014, dt) : c.rain;
+    // снег ложится за полторы-две минуты и тает минут пять (а дождь смывает его быстрее)
+    this.snowy = dt > 0 ? damp(this.snowy, c.snow, c.snow > this.snowy ? 0.028 : 0.006 + 0.03 * c.rain, dt) : c.snow;
+    // зимняя локация: снег лежит всегда
+    if (LOC.wx && LOC.wx.snow) this.snowy = Math.max(this.snowy, LOC.wx.snow);
   }
 
   /** Утренняя дымка локации в этот час: 0…k (LOC.wx.mist в shared/locations.js). */
@@ -421,6 +432,8 @@ export class World {
       k.glit *= 1 - 0.86 * cov;
       k.stars *= 1 - 0.95 * Math.max(cov, fogK);
       k.exp *= 1 - 0.07 * W.rain;
+      // снег вокруг светлый — свет мягче, но ярче отражён от земли
+      k.exp *= 1 - 0.05 * (W.snow || 0) + 0.04 * this.snowy;
     }
     this.sun.color.copy(k.sun);
     this.sun.intensity = k.sunI * (0.25 + 0.75 * fadeLow);
@@ -434,8 +447,9 @@ export class World {
     this.scene.fog.color.copy(k.fog);
     // даль: ясно — 1,7 км; пасмурно чуть ближе; дождь — полкилометра; туман — полторы сотни метров
     const fk = fogK * fogK * (3 - 2 * fogK);
-    this.scene.fog.near = lerp(lerp(PAL.fog.near, 30, W.rain), 3, fk);
-    this.scene.fog.far = lerp(lerp(PAL.fog.far - 350 * cov, 560, W.rain), 150, fk);
+    const sn = W.snow || 0;
+    this.scene.fog.near = lerp(lerp(lerp(PAL.fog.near, 30, W.rain), 24, sn), 3, fk);
+    this.scene.fog.far = lerp(lerp(lerp(PAL.fog.far - 350 * cov, 560, W.rain), 420, sn), 150, fk);
     const s = this.skyU;
     s.uZen.value.copy(k.zen);
     s.uHor.value.copy(k.hor);
@@ -486,6 +500,7 @@ export class World {
     surfaceU.uCaustK.value = k.glit * (dayLight ? Math.max(0.1, sstep(0.05, 0.32, this.sunDir.y)) : 0.35);
     surfaceU.uLeaf.value = clamp(k.sunI / 3, 0, 1) * (0.1 + 0.16 * lowSun) * (1 - 0.5 * cov) * (dayLight ? 1 : 0.4);
     surfaceU.uWet.value = this.wet;
+    surfaceU.uSnow.value = this.snowy;
     surfaceU.uWetSky.value.copy(k.hor);
     w.uFogNear.value = this.scene.fog.near;
     w.uFogFar.value = this.scene.fog.far;
@@ -530,6 +545,8 @@ export class World {
   update(dt, t, camera) {
     this.grass.setRange(detail.grass);
     this.grass.update(camera);
+    // цветы и кипрей под снегом не цветут: прячем, пока снег лежит (с запасом, чтобы не мигали на границе)
+    for (const fl of [this.grass.flowers, this.grass.spikes]) if (fl && (fl.visible ? this.snowy > 0.45 : this.snowy < 0.35)) fl.visible = !fl.visible;
     this.flags.update(t, this.wx.wind);
     {
       // лучи — только когда солнце низко: на рассвете и на закате; в пасмурную погоду и в тумане их нет
@@ -565,6 +582,7 @@ export class World {
     this.sun.position.set(tx + this.lightDir.x * 120, this.lightDir.y * 120, tz + this.lightDir.z * 120);
     this.scenery.update(dt, t, camera);
     this.rain.update(t, camera, this.wx.rain, this.wx.wind, 1 - this.night);
+    this.snowfall.update(t, camera, this.wx.snow, this.wx.wind, 1 - this.night * 0.8);
   }
 }
 
@@ -591,9 +609,14 @@ export function drawMinimap(w = 512, h = 276, view = MAP_VIEW) {
       const k = (j * w + i) * 4;
       const n = fbm2(x * 0.06, z * 0.06, 2);
       let r, gg, b;
+      const winter = !!HAS.taiga;
       if (hh < -0.1) {
         const t = sstep(-0.1, -4, hh);
         r = mix(96, 44, t), gg = mix(204, 150, t), b = mix(196, 168, t);
+        if (winter) (r = 52), (gg = 86), (b = 98); // полынья
+      } else if (winter && iceK(x, z) > 0.5) {
+        // лёд реки и озера — голубой
+        (r = 168 + n * 14), (gg = 200 + n * 12), (b = 222 + n * 8);
       } else {
         const e = Math.max(1.5, px);
         const hx = groundH(x + e, z) - hh;
@@ -604,7 +627,15 @@ export function drawMinimap(w = 512, h = 276, view = MAP_VIEW) {
         const dv = valleyD(x, z);
         if (hh > 120) (r = 236), (gg = 238), (b = 244);
         else if (steep > 0.9 || hh > 70) (r = 150 + n * 20), (gg = 138 + n * 18), (b = 146 + n * 18);
-        else {
+        else if (winter) {
+          // зима: поляны белые, тайга — тёмная хвоя на снегу, гарь — серая
+          r = mix(232, 70, wd) + n * 10;
+          gg = mix(238, 98, wd) + n * 10;
+          b = mix(246, 88, wd) + n * 8;
+          const bk = burnK(x, z);
+          if (bk > 0.05) (r = mix(r, 150, 0.45 * bk)), (gg = mix(gg, 148, 0.45 * bk)), (b = mix(b, 150, 0.45 * bk));
+          if (dv > 0) (r = mix(r, 92, 0.45)), (gg = mix(gg, 112, 0.45)), (b = mix(b, 112, 0.45));
+        } else {
           // поляны — тёплая охра с зеленью, лес — тёмная зелень, склоны — оливковые
           r = mix(118, 54, wd) + n * 14;
           gg = mix(150, 96, wd) + n * 14;
@@ -616,9 +647,9 @@ export function drawMinimap(w = 512, h = 276, view = MAP_VIEW) {
         const step = hh < 30 ? 4 : 12;
         const f = hh / step - Math.floor(hh / step);
         const line = Math.min(f, 1 - f) * step / Math.max(0.08, steep * px);
-        if (line < 0.75) (r = mix(r, 215, 0.26)), (gg = mix(gg, 222, 0.26)), (b = mix(b, 160, 0.26));
+        if (line < 0.75) winter ? ((r = mix(r, 150, 0.22)), (gg = mix(gg, 168, 0.22)), (b = mix(b, 190, 0.22))) : ((r = mix(r, 215, 0.26)), (gg = mix(gg, 222, 0.26)), (b = mix(b, 160, 0.26)));
         const td = trailD(x, z);
-        if (td < Math.max(1.4, px * 0.9)) (r = 240), (gg = 212), (b = 150);
+        if (td < Math.max(1.4, px * 0.9)) winter ? ((r = 176), (gg = 140), (b = 98)) : ((r = 240), (gg = 212), (b = 150));
       }
       img.data[k] = r;
       img.data[k + 1] = gg;
@@ -628,8 +659,8 @@ export function drawMinimap(w = 512, h = 276, view = MAP_VIEW) {
   g.putImageData(img, 0, 0);
   const X = (x) => ((x - x0) / (x1 - x0)) * w;
   const Z = (z) => ((z - z0) / (z1 - z0)) * h;
-  // мост
-  g.strokeStyle = '#5b3d22';
+  // мост (зимой его нет — переправа по льду)
+  g.strokeStyle = HAS.taiga ? 'rgba(0,0,0,0)' : '#5b3d22';
   g.lineWidth = Math.max(2, 3.2 / px);
   g.beginPath();
   g.moveTo(X(BRIDGE.x0), Z((BRIDGE.z0 + BRIDGE.z1) / 2));

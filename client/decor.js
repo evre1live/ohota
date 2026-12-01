@@ -24,7 +24,9 @@ const FLORA = {
   cascade: { grass: 0.16, fern: 0.6, flowers: 0.06, reeds: 0.25, pebbles: 0.07, shore: 0.3 },
   mangrove: { grass: 0.12, fern: 0.55, flowers: 0.05, reeds: 0.3, pebbles: 0.03, shore: 0.2 },
   marina: { grass: 0.14, fern: 0, flowers: 0.08, reeds: 0, pebbles: 0.04, shore: 0 },
-  ridge: { grass: 0.16, fern: 0.5, flowers: 0.05, reeds: 0.5, pebbles: 0.2, shore: 0.35 }
+  ridge: { grass: 0.16, fern: 0.5, flowers: 0.05, reeds: 0.5, pebbles: 0.2, shore: 0.35 },
+  // зима: зелени и тростника нет, лёд — не галечный пляж; остаются камни по берегам
+  taiga: { grass: 0, fern: 0, flowers: 0, reeds: 0, pebbles: 0, shore: 0.25 }
 }[LOC_ID] || { grass: 0.2, fern: 0, flowers: 0.03, reeds: 0, pebbles: 0.1, shore: 0.3 };
 
 const pick = (list, u) => {
@@ -81,6 +83,7 @@ const BASE = {
     plants: [['kit-bushf', 2.6, 1.3, 1.9, 'e'], ['kit-plant1', 2, 1.0, 1.7, ''], ['kit-agave', 2.4, 0.8, 1.25, ''], ['kit-hedgef', 1.6, 1.7, 2.4, 'e'], ['kit-tallgrass', 2, 0.55, 0.8, 'f'], ['kit-primrose', 1.6, 0.55, 0.8, 'f']],
     water: null, drift: 0, shade: [['kit-palm1', 8.4], ['kit-palm1', 7.6]]
   },
+  taiga: { green: 0, sand: 0, wet: 0, plants: [], water: null, drift: 0, shade: [] },
   ridge: {
     green: 0.5, sand: 0.1, wet: 0,
     plants: [['kit-fern', 3, 1.0, 1.6, ''], ['kit-tallgrass', 4, 0.6, 0.95, ''], ['kit-lupine', 2.6, 0.8, 1.25, ''], ['kit-lupinep', 1.2, 0.8, 1.15, 'f'], ['kit-yarrow', 1.4, 0.6, 0.9, 'f'], ['kit-rowan', 1.0, 1.5, 2.2, 'e'], ['kit-toadstool', 0.6, 0.3, 0.45, 'f']],
@@ -198,7 +201,7 @@ export function collectDecor(terrain, groundAt) {
     // площадка — редкий валун: сплошной россыпью такой склон превращался в осыпь
     const steep = 1 - c.ny / c.nr;
     // (порог 0,42 в долине «Охоты» одевал глыбами каждый крутой косогор — издали склоны выглядели каменной кладкой)
-    const flat = hl < c.ny * 0.25 || steep < (LOC_ID === 'ridge' ? 0.56 : 0.42);
+    const flat = hl < c.ny * 0.25 || steep < (LOC_ID === 'ridge' ? 0.56 : LOC_ID === 'taiga' ? 0.47 : 0.42);
     if (flat && spot01(x, z, 30) > 0.28) continue;
     const ox = flat ? 1 : c.nx / hl; // куда смотрит склон (наружу)
     const oz = flat ? 0 : c.nz / hl;

@@ -491,6 +491,8 @@ export class Audio2 {
         const ev = this.bed('forest_evening', 0.3 * k * bump(16.2, 18.2, 20.6, 22.2), { tc: 4 });
         this.forestRec = mo || dy || ev;
       }
+      // зимой лёд на озере и реке «поёт» от мороза — чаще ночью и на заре
+      if (this.site.ice && Math.random() < (this.hours < 9 || this.hours > 20 ? 0.22 : 0.07)) this.iceSing(rnd(0.08, 0.26), rnd(-0.9, 0.9));
       // гагары на озере: на рассвете, на закате и ночью — далеко над водой, с эхом
       if (this.site.loons && (this.hours < 8.5 || this.hours > 19) && Math.random() < 0.16 * (1 - wet)) {
         this.one('loon', { vol: rnd(0.14, 0.3), rate: rnd(0.96, 1.04), pan: rnd(-0.85, 0.85), amb: true, lp: rnd(2600, 5200) });

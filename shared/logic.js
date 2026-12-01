@@ -340,34 +340,39 @@ export const WEATHER = {
   clear: { name: 'Ясно', bite: 1, hear: 1, sight: 1, nose: 1, cover: 0, rain: 0, fog: 0, wind: 0.2, note: '' },
   cloudy: { name: 'Пасмурно', bite: 1.1, hear: 1, sight: 0.9, nose: 1.05, cover: 0.8, rain: 0, fog: 0.1, wind: 0.5, note: 'зверь выходит охотнее' },
   rain: { name: 'Дождь', bite: 0.85, hear: 0.6, sight: 0.75, nose: 0.7, cover: 1, rain: 1, fog: 0.3, wind: 0.8, note: 'шаги не слышны' },
-  fog: { name: 'Туман', bite: 1.15, hear: 1.1, sight: 0.45, nose: 0.9, cover: 0.5, rain: 0, fog: 1, wind: 0.05, note: 'зверь подпускает ближе' }
+  fog: { name: 'Туман', bite: 1.15, hear: 1.1, sight: 0.45, nose: 0.9, cover: 0.5, rain: 0, fog: 1, wind: 0.05, note: 'зверь подпускает ближе' },
+  // первый снег: глушит шаги, следы на нём видны издалека и свежие (старые заметает)
+  snow: { name: 'Снег', bite: 1.05, hear: 0.75, sight: 0.7, nose: 0.85, cover: 0.9, rain: 0, snow: 1, fog: 0.35, wind: 0.35, note: 'следы видны издалека' },
+  // метель (только зимой): снег несёт ветром — зверь не слышит и не видит, но и охотник тоже
+  blizzard: { name: 'Метель', bite: 0.9, hear: 0.55, sight: 0.45, nose: 0.65, cover: 1, rain: 0, snow: 1, fog: 0.75, wind: 1, note: 'зверь не слышит шагов' }
 };
 export const WEATHER_PERIOD = 300; // погода держится пять минут…
 export const WEATHER_FADE = 50; // …и за последние 50 секунд плавно переходит в следующую
-const WEATHER_ODDS = [['clear', 0.5], ['cloudy', 0.24], ['rain', 0.14], ['fog', 0.12]];
-export function weatherKind(seed, period) {
+const WEATHER_ODDS = [['clear', 0.44], ['cloudy', 0.22], ['rain', 0.13], ['fog', 0.11], ['snow', 0.1]];
+/** Вид погоды в этот промежуток. odds — свои доли у локации (shared/locations.js, wx.odds): зимой нет дождя. */
+export function weatherKind(seed, period, odds = WEATHER_ODDS) {
   if (period <= 0) return 'clear'; // долина встречает солнцем
   let r = mulberry32(hashStr(seed + ':w:' + period))();
-  for (const [k, w] of WEATHER_ODDS) {
+  for (const [k, w] of odds) {
     r -= w;
     if (r < 0) return k;
   }
   return 'clear';
 }
 /** Погода в момент tSec от начала комнаты. force — вид погоды насильно (для проверок и снимков). */
-export function weatherAt(seed, tSec, force = null) {
+export function weatherAt(seed, tSec, force = null, odds = WEATHER_ODDS) {
   const t = Math.max(0, tSec);
   const period = Math.floor(t / WEATHER_PERIOD);
   const into = t - period * WEATHER_PERIOD;
-  const a = WEATHER[force] ? force : weatherKind(seed, period);
-  const b = WEATHER[force] ? force : weatherKind(seed, period + 1);
+  const a = WEATHER[force] ? force : weatherKind(seed, period, odds || WEATHER_ODDS);
+  const b = WEATHER[force] ? force : weatherKind(seed, period + 1, odds || WEATHER_ODDS);
   let k = clamp((into - (WEATHER_PERIOD - WEATHER_FADE)) / WEATHER_FADE, 0, 1);
   k = k * k * (3 - 2 * k);
   const A = WEATHER[a];
   const B = WEATHER[b];
-  const mix = (key) => A[key] + (B[key] - A[key]) * k;
+  const mix = (key) => (A[key] || 0) + ((B[key] || 0) - (A[key] || 0)) * k;
   return {
-    kind: k < 0.5 ? a : b, from: a, to: b, k, cover: mix('cover'), rain: mix('rain'), fog: mix('fog'), wind: mix('wind'), bite: mix('bite'),
+    kind: k < 0.5 ? a : b, from: a, to: b, k, cover: mix('cover'), rain: mix('rain'), snow: mix('snow'), fog: mix('fog'), wind: mix('wind'), bite: mix('bite'),
     hear: mix('hear'), sight: mix('sight'), nose: mix('nose'), nextIn: WEATHER_PERIOD - into
   };
 }
@@ -398,8 +403,26 @@ export const CHAIN = [
   { id: 'hunt', text: 'Добудьте марала', hint: 'Клавиша 1 — карабин, правая кнопка — прицел. Бейте по лопатке', coins: 80, xp: 40 },
   { id: 'sell', text: 'Сдайте трофей егерю', hint: 'Егерь ждёт за прилавком на кордоне', coins: 150, xp: 40 }
 ];
+// Та же первая охота в Таёжной пади: шаги те же (номер шага в профиле общий), цели — свои: лось вместо марала,
+// а вместо манка (на лося его нет) — подняться на лабаз у солонца
+export const CHAIN_TAIGA = [
+  { id: 'reach', text: 'Дойдите до ерника', hint: 'Зимник от зимовья: у первой развилки — налево, к поляне', coins: 20, xp: 15 },
+  { id: 'track', text: 'Найдите след', hint: 'На снегу следы видно издалека. Подойдите и удерживайте E', coins: 20, xp: 15 },
+  { id: 'spot', text: 'Высмотрите лося в бинокль', hint: 'Клавиша 2 — бинокль. Лоси кормятся на ернике и у солонца на заре и в сумерках', coins: 30, xp: 20 },
+  { id: 'call', icon: 'pin', text: 'Поднимитесь на лабаз у солонца', hint: 'Лабаз — за ледовой переправой, у солонца. E у лестницы — подняться', coins: 30, xp: 25 },
+  { id: 'hunt', text: 'Добудьте лося', hint: 'Клавиша 1 — карабин, правая кнопка — прицел. Бейте по лопатке', coins: 80, xp: 40 },
+  { id: 'sell', text: 'Сдайте трофей егерю', hint: 'Егерь ждёт за прилавком у крыльца зимовья', coins: 150, xp: 40 }
+];
+const CHAINS = { ridge: CHAIN, taiga: CHAIN_TAIGA };
+// чей трофей — «главный зверь» первой охоты на локации
+const CHAIN_GAME = { ridge: ['maral', 'king'], taiga: ['moose'] };
+let chainLoc = 'ridge';
+/** На какой локации идёт первая охота (её цели и подсказки) — ставит игра при загрузке страницы. */
+export const setChainLoc = (loc) => {
+  chainLoc = CHAINS[loc] ? loc : 'ridge';
+};
 /** Текущая цель первой охоты или null, если она пройдена. */
-export const chainStep = (p) => CHAIN[p.chain] || null;
+export const chainStep = (p) => CHAINS[chainLoc][p.chain] || null;
 /**
  * Событие игры → цепочка. Возвращает шаг, который закрыт этим событием (награда уже начислена), или null.
  * ev: { t: 'place', id } | { t: 'track' } | { t: 'spot', sp } | { t: 'call', heard } | { t: 'kill', sp } | { t: 'sell' }.
@@ -407,17 +430,18 @@ export const chainStep = (p) => CHAIN[p.chain] || null;
 export function chainEvent(p, ev) {
   const s = chainStep(p);
   if (!s) return null;
+  const game = CHAIN_GAME[chainLoc];
   const ok =
     (s.id === 'reach' && ev.t === 'place' && ev.id === 'meadow') ||
     (s.id === 'track' && ev.t === 'track') ||
-    (s.id === 'spot' && ev.t === 'spot' && (ev.sp === 'maral' || ev.sp === 'king')) ||
-    (s.id === 'call' && ev.t === 'call' && ev.heard) ||
-    (s.id === 'hunt' && ev.t === 'kill' && (ev.sp === 'maral' || ev.sp === 'king')) ||
+    (s.id === 'spot' && ev.t === 'spot' && game.includes(ev.sp)) ||
+    (s.id === 'call' && (chainLoc === 'taiga' ? ev.t === 'climb' : ev.t === 'call' && ev.heard)) ||
+    (s.id === 'hunt' && ev.t === 'kill' && game.includes(ev.sp)) ||
     (s.id === 'sell' && ev.t === 'sell');
-  // добыл марала раньше, чем дошёл до этого шага, — цепочка догоняет
-  if (!ok && ev.t === 'kill' && (ev.sp === 'maral' || ev.sp === 'king') && p.chain < 4) {
+  // добыл главного зверя раньше, чем дошёл до этого шага, — цепочка догоняет
+  if (!ok && ev.t === 'kill' && game.includes(ev.sp) && p.chain < 4) {
     p.chain = 5;
-    return { ...CHAIN[4], skipped: true };
+    return { ...CHAINS[chainLoc][4], skipped: true };
   }
   if (!ok) return null;
   p.chain++;
@@ -432,10 +456,11 @@ export function chainEvent(p, ev) {
 const num = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
 const beastWord = (n) => plural(n, 'зверя', 'зверей', 'зверей');
 // что бывает на каждой ступени трудности: [вид задания, сколько нужно (или список на выбор)]
+// виды в заданиях — те, что водятся и на кряже, и в тайге: задания дня общие для всех локаций
 const Q_POOL = [
-  [['kill', 1], ['sp', ['roe', 'maralka', 'fox']], ['tracks', 4], ['mark', 3], ['sell', 150], ['spot', 3]],
-  [['kill', 3], ['sp', ['maral', 'roe', 'fox']], ['clean', 2], ['far', 120], ['kg', 300], ['sell', 500], ['call', 2], ['kinds', 3]],
-  [['kill', 5], ['sp', ['maral', 'wolf']], ['clean', 4], ['far', 200], ['kg', 700], ['sell', 1200], ['medal', 1], ['kinds', 4]]
+  [['kill', 1], ['sp', ['roe', 'fox', 'hare']], ['tracks', 4], ['mark', 3], ['sell', 150], ['spot', 3]],
+  [['kill', 3], ['sp', ['roe', 'fox', 'boar']], ['clean', 2], ['far', 120], ['kg', 300], ['sell', 500], ['kinds', 3]],
+  [['kill', 5], ['sp', ['wolf', 'boar']], ['clean', 4], ['far', 200], ['kg', 700], ['sell', 1200], ['medal', 1], ['kinds', 4]]
 ];
 const Q_REWARD = [{ coins: 60, xp: 40 }, { coins: 160, xp: 90 }, { coins: 380, xp: 180 }];
 export const QUEST_BONUS = 150; // премия за все три задания дня (растёт с уровнем, как и награды)
@@ -455,7 +480,7 @@ export function makeQuests(day, lvl = 1, loc = DEFAULT_LOC) {
     const pick = rng();
     if (k === 'sp') {
       q.a = spec[Math.floor(pick * spec.length)];
-      q.n = q.a === 'maral' || q.a === 'wolf' ? 1 + (tier > 1 ? 1 : 0) : 2 + tier;
+      q.n = q.a === 'maral' || q.a === 'wolf' || q.a === 'boar' ? 1 + (tier > 1 ? 1 : 0) : 2 + tier;
     } else if (k === 'kg') q.n = Math.round((spec * lvlK(lvl, 0.12, 3)) / 10) * 10;
     else if (k === 'sell') q.n = Math.round((spec * lvlK(lvl, 0.3, 10)) / 10) * 10;
     else q.n = spec;
@@ -578,21 +603,26 @@ export function recordDrive(p, sp, w) {
 
 // Заказ егеря отряду: одна общая цель на всех, с часами. Засчитывается любой трофей, взятый кем-то из отряда;
 // награда — каждому, кто в это время в долине. Заказы выдаёт сервер комнаты (server/index.js), по зерну комнаты.
-const O_SP = [['maralka', 2, 18], ['roe', 2, 18], ['boar', 2, 22], ['maral', 1, 20], ['wolf', 1, 22], ['hare', 2, 16], ['fox', 1, 18], ['grouse', 1, 20], ['bear', 1, 30]];
+// какие звери бывают в заказах на каждой локации: [вид, сколько, минут на заказ]
+const O_SP = {
+  ridge: [['maralka', 2, 18], ['roe', 2, 18], ['boar', 2, 22], ['maral', 1, 20], ['wolf', 1, 22], ['hare', 2, 16], ['fox', 1, 18], ['grouse', 1, 20], ['bear', 1, 30]],
+  taiga: [['roe', 2, 18], ['boar', 2, 22], ['moose', 1, 24], ['wolf', 1, 22], ['hare', 2, 16], ['fox', 1, 18], ['grouse', 1, 20], ['lynx', 1, 30]]
+};
 const O_KINDS = ['sp', 'sp', 'drive', 'kg', 'kinds', 'clean', 'sp', 'drive'];
-export function makeOrder(seed, n) {
+export function makeOrder(seed, n, loc = 'ridge') {
   const r = mulberry32(hashStr(`order:${seed}:${n}`));
   const k = O_KINDS[Math.floor(r() * O_KINDS.length)];
   const o = { id: n, k, n: 1, c: 0, min: 20 };
   if (k === 'sp') {
-    const [sp, cnt, min] = O_SP[Math.floor(r() * O_SP.length)];
+    const list = O_SP[loc] || O_SP.ridge;
+    const [sp, cnt, min] = list[Math.floor(r() * list.length)];
     Object.assign(o, { sp, n: cnt, min });
   } else if (k === 'drive') Object.assign(o, { n: 1 + Math.floor(r() * 2), min: 25 });
   else if (k === 'kg') Object.assign(o, { n: [300, 400, 500][Math.floor(r() * 3)], min: 25 });
   else if (k === 'kinds') Object.assign(o, { n: 3, s: [], min: 25 });
   else if (k === 'clean') Object.assign(o, { n: 2, min: 20 });
   // награда — по трудности: медведь и загон дороже
-  const hard = o.sp === 'bear' ? 3 : o.k === 'drive' ? 1.5 + 0.5 * (o.n - 1) : o.k === 'kg' ? o.n / 250 : o.sp === 'maral' || o.sp === 'wolf' || o.sp === 'grouse' ? 1.6 : 1.2;
+  const hard = o.sp === 'bear' || o.sp === 'lynx' ? 3 : o.sp === 'moose' ? 2 : o.k === 'drive' ? 1.5 + 0.5 * (o.n - 1) : o.k === 'kg' ? o.n / 250 : o.sp === 'maral' || o.sp === 'wolf' || o.sp === 'grouse' ? 1.6 : 1.2;
   o.coins = Math.round((180 * hard) / 10) * 10;
   o.xp = Math.round(90 * hard);
   return o;

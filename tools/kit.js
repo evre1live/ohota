@@ -225,6 +225,12 @@ async function assemble(m) {
 /** Материалы модели: текстуры по описанию, матовость, отсечение листвы, цвет. */
 async function tuneMaterials(doc, m) {
   const mats = m.mats || {};
+  // drop — убрать части с этим материалом совсем (зимой у берёзы и лиственницы нет листвы: остаются ствол и ветви)
+  for (const mesh of doc.getRoot().listMeshes())
+    for (const p of mesh.listPrimitives()) {
+      const name = p.getMaterial() && p.getMaterial().getName();
+      if (name && mats[name] && mats[name].drop) p.dispose();
+    }
   for (const mat of doc.getRoot().listMaterials()) {
     const name = mat.getName();
     const o = mats[name] || mats['*'] || {};

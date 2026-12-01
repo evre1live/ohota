@@ -3,9 +3,17 @@
   "rigSpec": "mixamo",
   "rigVersion": "",
   "rigVersionFour": "v2.5-20260210",
-  "anims": ["walk"],
-  "presets": { "idle": "preset:idle", "walk": "preset:walk", "run": "preset:run" },
-  "presetsFour": { "walk": "preset:quadruped:walk" },
+  "anims": [
+    "walk"
+  ],
+  "presets": {
+    "idle": "preset:idle",
+    "walk": "preset:walk",
+    "run": "preset:run"
+  },
+  "presetsFour": {
+    "walk": "preset:quadruped:walk"
+  },
   "leads": {
     "beast": {
       "lead": "A single wild animal, 3D video game asset concept, three-quarter front view from the left at eye level, the whole animal visible from nose to tail, standing on all four legs, legs straight and clearly separated, head forward and level, mouth closed.",
@@ -14,7 +22,11 @@
     }
   },
   "groupDefaults": {
-    "beast": { "textureQuality": "standard", "geometry": "standard", "faces": 14000 }
+    "beast": {
+      "textureQuality": "standard",
+      "geometry": "standard",
+      "faces": 14000
+    }
   },
   "models": [
     {
@@ -30,6 +42,22 @@
       "rigType": "quadruped",
       "name": "Кабан",
       "prompt": "a Eurasian wild boar: wedge-shaped dark grey-brown bristly body, high shoulders with a crest of long dark bristles along the spine, long wedge-shaped head with a flat grey snout disc, two curved white tusks, small upright pointed ears, small eyes, thin legs with dark hooves, thin straight tail with a black tuft"
+    },
+    {
+      "id": "beast-moose",
+      "group": "beast",
+      "rigType": "quadruped",
+      "name": "Лось",
+      "prompt": "a Eurasian elk (moose) bull in winter coat: very tall long-legged body, dark brown almost black thick fur on the back and a high muscular shoulder hump, long heavy drooping muzzle with an overhanging upper lip and big nostrils, a hairy dewlap bell hanging under the throat, broad flat palmate antlers with short tines, long pale grey-brown lower legs with dark hooves, large ears, very short tail",
+      "style": "Stylized semi-realistic look for a winter taiga hunting game: chunky readable shapes, slightly simplified proportions, hand-painted fur texture with soft colour variation, soft matte materials"
+    },
+    {
+      "id": "beast-lynx",
+      "group": "beast",
+      "rigType": "quadruped",
+      "name": "Рысь",
+      "prompt": "a Eurasian lynx in thick winter fur: medium-sized wild cat with long strong legs and very large furry paws, soft greyish-beige coat with small dark spots on the body and legs, short bobbed tail with a black tip, pointed ears with long black tufts, a ruff of long pale fur around the cheeks, yellow-green eyes, white chest and belly",
+      "style": "Stylized semi-realistic look for a winter taiga hunting game: chunky readable shapes, slightly simplified proportions, hand-painted fur texture with soft colour variation, soft matte materials"
     }
   ]
 }

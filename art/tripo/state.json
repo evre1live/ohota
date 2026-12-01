@@ -37,6 +37,34 @@
       "anims": {
         "walk": "50b66cab-f49e-4d92-8d1d-34da18e62cfc"
       }
+    },
+    "beast-lynx": {
+      "concepts": [
+        {
+          "task": "ce1601a2-d2a0-42dd-ab01-830c73ef1304",
+          "file": "art/tripo/raw/beast-lynx-concept1.jpg"
+        }
+      ],
+      "concept": "ce1601a2-d2a0-42dd-ab01-830c73ef1304",
+      "model": "06ff5a2e-28f7-4982-8abe-0247f1f2adbb",
+      "rig": "61cc6392-b596-4ae9-9c11-0a3d5a520b9d",
+      "anims": {
+        "walk": "bbd2199d-2f29-484f-b69b-845eaaaf4735"
+      }
+    },
+    "beast-moose": {
+      "concepts": [
+        {
+          "task": "5244784e-7bc8-422c-801b-5bd154fc2b34",
+          "file": "art/tripo/raw/beast-moose-concept1.jpg"
+        }
+      ],
+      "concept": "5244784e-7bc8-422c-801b-5bd154fc2b34",
+      "model": "3331dffa-19b3-4bd3-90cb-316052a57092",
+      "rig": "5b7d3629-cc8e-4d30-8a6c-b95d7d60bb50",
+      "anims": {
+        "walk": "02a4da7d-af01-4985-aa14-a1453ad8c30d"
+      }
     }
   },
   "ledger": [
@@ -122,6 +150,76 @@
       "label": "beast-boar walk",
       "type": "animate_retarget",
       "task": "48b0c9c3-9981-4974-b1d9-651fa8f516ea",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T09:39:47.607Z",
+      "label": "beast-lynx образец",
+      "type": "text_to_image",
+      "task": "ce1601a2-d2a0-42dd-ab01-830c73ef1304",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T09:39:52.131Z",
+      "label": "beast-moose образец",
+      "type": "text_to_image",
+      "task": "5244784e-7bc8-422c-801b-5bd154fc2b34",
+      "credits": 5
+    },
+    {
+      "at": "2026-12-01T09:42:03.344Z",
+      "label": "beast-moose модель",
+      "type": "image_to_model",
+      "task": "3331dffa-19b3-4bd3-90cb-316052a57092",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T09:42:19.321Z",
+      "label": "beast-lynx модель",
+      "type": "image_to_model",
+      "task": "06ff5a2e-28f7-4982-8abe-0247f1f2adbb",
+      "credits": 30
+    },
+    {
+      "at": "2026-12-01T09:43:02.060Z",
+      "label": "beast-lynx проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "44d1295f-a56c-4ccb-b3b8-e0538c84e26d",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T09:43:02.087Z",
+      "label": "beast-moose проверка скелета",
+      "type": "animate_prerigcheck",
+      "task": "067e5c46-01e3-4ba8-80f3-a369698fa0c1",
+      "credits": 0
+    },
+    {
+      "at": "2026-12-01T09:43:27.844Z",
+      "label": "beast-moose скелет",
+      "type": "animate_rig",
+      "task": "5b7d3629-cc8e-4d30-8a6c-b95d7d60bb50",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T09:43:28.027Z",
+      "label": "beast-lynx скелет",
+      "type": "animate_rig",
+      "task": "61cc6392-b596-4ae9-9c11-0a3d5a520b9d",
+      "credits": 25
+    },
+    {
+      "at": "2026-12-01T09:43:41.923Z",
+      "label": "beast-lynx walk",
+      "type": "animate_retarget",
+      "task": "bbd2199d-2f29-484f-b69b-845eaaaf4735",
+      "credits": 10
+    },
+    {
+      "at": "2026-12-01T09:43:42.559Z",
+      "label": "beast-moose walk",
+      "type": "animate_retarget",
+      "task": "02a4da7d-af01-4985-aa14-a1453ad8c30d",
       "credits": 10
     }
   ]

@@ -591,6 +591,409 @@
      }
     }
    }
+  ],
+  "taiga": [
+   {
+    "id": "tk-spruce1",
+    "src": "q:Pine_1",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3,
+    "mats": {
+     "Leaves_Pine": {
+      "tex": "q:Leaf_Pine.png",
+      "color": "#3d6a55"
+     }
+    }
+   },
+   {
+    "id": "tk-spruce3",
+    "src": "q:Pine_3",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3,
+    "mats": {
+     "Leaves_Pine": {
+      "tex": "q:Leaf_Pine.png",
+      "color": "#45705b"
+     }
+    }
+   },
+   {
+    "id": "tk-spruce4",
+    "src": "q:Pine_4",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3,
+    "mats": {
+     "Leaves_Pine": {
+      "tex": "q:Leaf_Pine.png",
+      "color": "#38624f"
+     }
+    }
+   },
+   {
+    "id": "tk-spruce5",
+    "src": "q:Pine_5",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3,
+    "mats": {
+     "Leaves_Pine": {
+      "tex": "q:Leaf_Pine.png",
+      "color": "#406a52"
+     }
+    }
+   },
+   {
+    "id": "tk-pine1",
+    "src": "usn:PineTree_1",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3,
+    "texDir": "usnTex:.",
+    "mats": {
+     "PineTree_Leaves": {
+      "grey": true,
+      "color": "#456f4c"
+     }
+    }
+   },
+   {
+    "id": "tk-pine3",
+    "src": "usn:PineTree_3",
+    "tris": 900,
+    "lod": 70,
+    "lodLeaves": 0.3,
+    "texDir": "usnTex:.",
+    "mats": {
+     "PineTree_Leaves": {
+      "grey": true,
+      "color": "#456f4c"
+     }
+    }
+   },
+   {
+    "id": "tk-birch1",
+    "src": "usn:DeadTree_6",
+    "texDir": "usnTex:.",
+    "tris": 700,
+    "lod": 110,
+    "mats": {
+     "MapleTree_Bark": {
+      "tex": "usnTex:BirchTree_Bark.png"
+     }
+    }
+   },
+   {
+    "id": "tk-birch2",
+    "src": "usn:DeadTree_8",
+    "texDir": "usnTex:.",
+    "tris": 700,
+    "lod": 110,
+    "mats": {
+     "MapleTree_Bark": {
+      "tex": "usnTex:BirchTree_Bark.png"
+     }
+    }
+   },
+   {
+    "id": "tk-birch3",
+    "src": "usn:BirchTree_1",
+    "texDir": "usnTex:.",
+    "tris": 900,
+    "lod": 110,
+    "mats": {
+     "BirchTree_Leaves": {
+      "drop": true
+     }
+    }
+   },
+   {
+    "id": "tk-snag1",
+    "src": "q:DeadTree_1",
+    "tris": 700,
+    "lod": 120
+   },
+   {
+    "id": "tk-snag2",
+    "src": "q:DeadTree_3",
+    "tris": 700,
+    "lod": 120
+   },
+   {
+    "id": "tk-snag3",
+    "src": "usn:DeadTree_3",
+    "texDir": "usnTex:.",
+    "tris": 620,
+    "lod": 110,
+    "mats": {
+     "NormalTree_Bark": {
+      "color": "#5a524a"
+     }
+    }
+   },
+   {
+    "id": "tk-snag4",
+    "src": "usn:DeadTree_1",
+    "texDir": "usnTex:.",
+    "tris": 620,
+    "lod": 110,
+    "mats": {
+     "NormalTree_Bark": {
+      "color": "#4a4440"
+     }
+    }
+   },
+   {
+    "id": "tk-shrub1",
+    "src": "usn:DeadTree_9",
+    "texDir": "usnTex:.",
+    "tris": 500,
+    "lod": 90,
+    "mats": {
+     "MapleTree_Bark": {
+      "color": "#c58a64"
+     }
+    }
+   },
+   {
+    "id": "tk-shrub2",
+    "src": "usn:DeadTree_10",
+    "texDir": "usnTex:.",
+    "tris": 500,
+    "lod": 90,
+    "mats": {
+     "MapleTree_Bark": {
+      "color": "#b47b58"
+     }
+    }
+   },
+   {
+    "id": "tk-rock1",
+    "src": "q:Rock_Medium_1",
+    "pivot": "center"
+   },
+   {
+    "id": "tk-rock2",
+    "src": "q:Rock_Medium_2",
+    "pivot": "center"
+   },
+   {
+    "id": "tk-rock3",
+    "src": "q:Rock_Medium_3",
+    "pivot": "center"
+   },
+   {
+    "id": "tk-cabin",
+    "pivot": "center",
+    "assemble": [
+     {
+      "gen": "cabin",
+      "len": 6.4,
+      "dep": 4.4,
+      "r": 0.17,
+      "courses": 8,
+      "gable": 6,
+      "tex": "q:Bark_NormalTree.png",
+      "color": "#e2bc92",
+      "roof": {
+       "rise": 2.31,
+       "drop": 0.32,
+       "run": 3.04
+      }
+     },
+     {
+      "src": "mv:Roof_RoundTiles_4x6",
+      "at": [
+       0,
+       2.56,
+       0
+      ],
+      "ry": 90,
+      "scale": [
+       1.1,
+       0.62,
+       1.07
+      ]
+     },
+     {
+      "src": "mv:Prop_Chimney",
+      "at": [
+       2.2,
+       1.9,
+       1.0
+      ]
+     },
+     {
+      "src": "mv:Door_1_Flat",
+      "at": [
+       0.55,
+       0.05,
+       -2.42
+      ],
+      "ry": 180
+     },
+     {
+      "src": "mv:Window_Wide_Flat1",
+      "at": [
+       -2.0,
+       -0.3,
+       -2.45
+      ],
+      "ry": 180
+     },
+     {
+      "src": "mv:Window_Wide_Flat1",
+      "at": [
+       1.9,
+       -0.3,
+       -2.45
+      ],
+      "ry": 180
+     },
+     {
+      "src": "mv:Window_Wide_Flat1",
+      "at": [
+       3.52,
+       -0.3,
+       -0.2
+      ],
+      "ry": 90
+     },
+     {
+      "gen": "boxes",
+      "name": "Porch",
+      "tex": "q:Bark_DeadTree.png",
+      "color": "#b88a5e",
+      "tile": 1.2,
+      "list": [
+       [
+        0,
+        0.12,
+        -2.95,
+        3.6,
+        0.16,
+        1.15
+       ],
+       [
+        -1.7,
+        1.15,
+        -3.4,
+        0.16,
+        2.1,
+        0.16
+       ],
+       [
+        1.7,
+        1.15,
+        -3.4,
+        0.16,
+        2.1,
+        0.16
+       ],
+       [
+        0,
+        0.05,
+        -3.7,
+        1.3,
+        0.1,
+        0.32
+       ],
+       [
+        0,
+        2.25,
+        -3.15,
+        3.8,
+        0.08,
+        1.55
+       ]
+      ]
+     }
+    ],
+    "mats": {
+     "MI_RoundTiles": {
+      "grey": true,
+      "color": "#6f7f73"
+     },
+     "MI_WindowGlass": {
+      "glass": "#2a3f58"
+     }
+    },
+    "lod": false
+   },
+   {
+    "id": "tk-stall",
+    "src": "fp:Stall_Empty",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-bench",
+    "src": "fp:Bench",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-barrel",
+    "src": "fp:Barrel",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-crate",
+    "src": "fp:Crate_Wooden",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-rack",
+    "src": "fp:WeaponStand",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-table",
+    "src": "fp:Table_Large",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-stool",
+    "src": "fp:Stool",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-bag",
+    "src": "fp:Bag",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-lantern",
+    "src": "fp:Lantern_Wall",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-bucket",
+    "src": "fp:Bucket_Wooden_1",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-pegs",
+    "src": "fp:Peg_Rack",
+    "pivot": "center",
+    "lod": false
+   },
+   {
+    "id": "tk-chest",
+    "src": "fp:Chest_Wood",
+    "pivot": "center",
+    "lod": false
+   }
   ]
  }
 }

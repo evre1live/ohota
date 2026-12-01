@@ -95,9 +95,13 @@ const lineD = (line) => (x, z) => {
   }
   return best;
 };
-const RIVER_F = field(lineD(RIVER));
+// Поля расстояний (до реки, до троп) считаются при первом обращении, а не при загрузке модуля: на странице другой
+// локации (и в комнатах сервера на другой локации) кряж не нужен, а его поля — полсекунды счёта.
+let RIVER_F = null;
+let TRAIL_D = null;
+let TRAIL_H = null;
 /** Метры до середины русла. */
-export const riverD = (x, z) => sample(RIVER_F, x, z);
+export const riverD = (x, z) => (RIVER_F || prep(), sample(RIVER_F, x, z));
 /** Полуширина реки в этом месте: у брода она разливается шире. */
 export const riverW = (x, z) => 5.4 + 1.9 * fbm2(x * 0.031 + 2, z * 0.031 + 5, 2) + 4.5 * fordK(x, z) + 0;
 /** Насколько точка — «брод»: мелко и широко. */
@@ -186,27 +190,31 @@ const TRAIL_SEGS = [];
     k += line.length;
   }
 }
-const TRAIL_D = new Float32Array(FW * FH);
-const TRAIL_H = new Float32Array(FW * FH);
-for (let j = 0; j < FH; j++)
-  for (let i = 0; i < FW; i++) {
-    const x = F.x0 + i * F.cell, z = F.z0 + j * F.cell;
-    let best = 1e9, bh = 0;
-    for (const [a, b] of TRAIL_SEGS) {
-      // грубый отсев: дальние звенья не считаем
-      if (Math.abs(x - a[0]) > 40 && Math.abs(x - b[0]) > 40) continue;
-      if (Math.abs(z - a[1]) > 40 && Math.abs(z - b[1]) > 40) continue;
-      const [d, t] = segD(x, z, a, b);
-      if (d < best) {
-        best = d;
-        bh = a[2] + (b[2] - a[2]) * t;
+function prep() {
+  if (RIVER_F) return;
+  RIVER_F = field(lineD(RIVER));
+  TRAIL_D = new Float32Array(FW * FH);
+  TRAIL_H = new Float32Array(FW * FH);
+  for (let j = 0; j < FH; j++)
+    for (let i = 0; i < FW; i++) {
+      const x = F.x0 + i * F.cell, z = F.z0 + j * F.cell;
+      let best = 1e9, bh = 0;
+      for (const [a, b] of TRAIL_SEGS) {
+        // грубый отсев: дальние звенья не считаем
+        if (Math.abs(x - a[0]) > 40 && Math.abs(x - b[0]) > 40) continue;
+        if (Math.abs(z - a[1]) > 40 && Math.abs(z - b[1]) > 40) continue;
+        const [d, t] = segD(x, z, a, b);
+        if (d < best) {
+          best = d;
+          bh = a[2] + (b[2] - a[2]) * t;
+        }
       }
+      TRAIL_D[j * FW + i] = Math.min(best, 60);
+      TRAIL_H[j * FW + i] = bh;
     }
-    TRAIL_D[j * FW + i] = Math.min(best, 60);
-    TRAIL_H[j * FW + i] = bh;
-  }
+}
 /** Метры до ближайшей тропы. */
-export const trailD = (x, z) => sample(TRAIL_D, x, z);
+export const trailD = (x, z) => (TRAIL_D || prep(), sample(TRAIL_D, x, z));
 
 CORDON.y = +landH(CORDON.x, CORDON.z).toFixed(2);
 /** Площадка вышки на макушке отрога: ровная. */
@@ -226,6 +234,7 @@ function bankW(h, x, z) {
 }
 /** Высота земли (и дна) в точке. */
 export function groundH(x, z) {
+  if (!RIVER_F) prep();
   let h = landH(x, z);
   // двор кордона и площадка под вышкой — ровные
   const dc = Math.hypot(x - CORDON.x, z - CORDON.z);
@@ -338,6 +347,7 @@ export const canWalk = (x, z, skip = null) => canStand(x, z, skip, WADE_HUNTER, 
 
 // ── лес: где он растёт и насколько густо (0…1). Нужен и расстановке деревьев, и зверям: в лесу их хуже видно ──
 export function woodK(x, z) {
+  if (!RIVER_F) prep();
   const dv = valleyD(x, z);
   if (dv > 70) return 0;
   let k = sstep(0.4, 0.58, fbm2(x * 0.0105 + 31, z * 0.0105 + 17, 3));

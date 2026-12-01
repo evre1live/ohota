@@ -22,6 +22,7 @@ export const surfaceU = {
   uDetail: { value: 1 },
   uTimeS: { value: 0 },
   uWet: { value: 0 }, // дождь намочил мир: 0 — сухо, 1 — льёт давно
+  uSnow: { value: 0 }, // снег лёг на мир: 0 — нет, 1 — всё, что смотрит вверх, белое (world.js копит его, пока идёт снег)
   uWetSky: { value: new THREE.Color(0.5, 0.55, 0.6) }, // что отражает мокрое: небо у горизонта
   uCaustK: { value: 1 },
   uGust: { value: 1 }, // порывы ветра: 1 — обычный день, до 2,2 — в дождь (world.js)
@@ -263,6 +264,24 @@ float nearK = 1.0 - smoothstep(7.0, 20.0, length(vViewPosition));
     float wet = (1.0 - smoothstep(reach - 0.04, reach + 0.05, vWp.y + (f.a - 0.5) * 0.06)) * smoothstep(-0.55, -0.12, vWp.y);
     sandWet = wet * (1.0 - gEdge) * (1.0 - wRock);
     col = mix(col, col * vec3(0.64, 0.68, 0.73), sandWet * 0.92);
+    #ifdef ICE_TERRAIN
+    // лёд (зимняя локация: доля «песка» в вершинах — это лёд): гладкий, с глубиной цвета, трещинами и вмёрзшими пузырями
+    {
+      float iceW = clamp(W.z * 1.15, 0.0, 1.0) * (1.0 - wRock);
+      vec4 c1 = texture2D(uDet, vWp.xz * 0.021 + 0.3);
+      vec4 c2 = texture2D(uDet, vWp.xz * 0.083 + 0.7);
+      vec3 ice = diffuseColor.rgb * mix(0.9, 1.08, c1.r) * mix(0.96, 1.04, c2.g);
+      // трещины: тонкие тёмные жилки по краям «ячеек» шума, белёсые с одной стороны
+      float cr = abs(c1.b - 0.5) * 2.0 + (c2.a - 0.5) * 0.08;
+      float crack = 1.0 - smoothstep(0.012, 0.05, cr);
+      ice = mix(ice, ice * vec3(0.62, 0.7, 0.78), crack * 0.75);
+      ice += vec3(0.08, 0.09, 0.1) * smoothstep(0.05, 0.11, cr) * (1.0 - smoothstep(0.11, 0.2, cr)) * 0.6;
+      // пузыри воздуха — белые точки
+      ice = mix(ice, vec3(0.86, 0.9, 0.94), smoothstep(0.78, 0.86, texture2D(uDet, vWp.xz * 0.9).g) * 0.5);
+      col = mix(col, ice, iceW);
+      sandWet = max(sandWet, iceW * 0.92);
+    }
+    #endif
     diffuseColor.rgb = col;
   } else {
     // «низкое» качество: без текстур, но границы и камень на склонах те же
@@ -379,12 +398,44 @@ if (vWp.y < 0.0) {
   #endif
 }
 `;
-const WET_PARS = 'uniform float uWet;\nuniform vec3 uWetSky;\n';
+const WET_PARS = 'uniform float uWet, uSnow;\nuniform vec3 uWetSky;\n';
+// на моделях (кроны, камни, крыши) нормаль — по граням: снег только на том, что смотрит вверх и видно сверху
+const SNOW_MODEL_F = /* glsl */ `
+if (uSnow > 0.01) {
+  vec3 nS = normalize(cross(dFdx(vWp), dFdy(vWp)));
+  vec4 sn = texture2D(uDet, vWp.xz * 0.19 + vWp.y * 0.05);
+  float upS = smoothstep(0.55 - 0.3 * uSnow, 0.9 - 0.12 * uSnow, nS.y);
+  float sk = uSnow * upS * smoothstep(0.25, 0.6, sn.g * 0.7 + uSnow * 0.55) * smoothstep(0.05, 0.4, vWp.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.92), clamp(sk * 1.1, 0.0, 0.9));
+}
+`;
+// снег ложится на то, что смотрит вверх, — пятнами по шуму; редеет у воды. Сперва белеют ровные места, потом склоны
+const SNOW_F = /* glsl */ `
+if (uSnow > 0.01) {
+  vec4 sn = texture2D(uDet, vWp.xz * 0.19 + vWp.y * 0.05);
+  float upS = smoothstep(0.62 - 0.3 * uSnow, 0.9 - 0.12 * uSnow, nW.y);
+  float sk = uSnow * upS * smoothstep(0.25, 0.6, sn.g * 0.7 + uSnow * 0.55) * smoothstep(0.05, 0.4, vWp.y);
+  #ifdef SURF_TERRAIN
+  // на тропе снег утоптан и местами протаял до земли
+  float trod = vGround.w / max(vGround.x + vGround.z + vGround.w, 1e-3);
+  sk *= 1.0 - 0.5 * smoothstep(0.35, 0.75, trod + (sn.r - 0.5) * 0.4);
+  #endif
+  #ifdef ICE_TERRAIN
+  // со льда снег сдувает ветром: перемёты полосами вдоль ветра, между ними — голый лёд
+  {
+    vec4 dr = texture2D(uDet, vec2(vWp.x * 0.018 + vWp.z * 0.006, vWp.z * 0.07 - vWp.x * 0.02));
+    float iceW = clamp(vGround.z * 1.15, 0.0, 1.0);
+    sk *= 1.0 - iceW * (1.0 - smoothstep(0.42, 0.62, dr.r + (sn.g - 0.5) * 0.25) * 0.85);
+  }
+  #endif
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.92), clamp(sk * 1.15, 0.0, 0.93));
+}
+`;
 // мокрое гладкое: доски и камень под дождём, песок, по которому только что прошла волна, — в них отражается небо (skylight.js)
 const WET_ROUGH = '#include <roughnessmap_fragment>\n#ifdef WET_GLOSS\nroughnessFactor *= 1.0 - 0.5 * uWet;\n#endif\n#ifdef SURF_TERRAIN\nroughnessFactor *= 1.0 - 0.72 * sandWet;\n#endif';
 
 /** Дополняет стандартный материал фактурой. terrain: true — рельеф (тип поверхности по цвету и уклону). */
-export function patchSurface(material, { terrain = false } = {}) {
+export function patchSurface(material, { terrain = false, ice = false } = {}) {
   material.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, surfaceU);
     sh.vertexShader = sh.vertexShader
@@ -394,13 +445,13 @@ export function patchSurface(material, { terrain = false } = {}) {
         '#include <project_vertex>\nvMat = aMat; vTex = aTex; vWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vNw = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef SURF_TERRAIN\nvGround = aGround;\n#endif'
       );
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', (terrain ? '#define SURF_TERRAIN\n' : '#define WET_GLOSS\n#define WET_PUDDLE\n') + '#include <common>\n' + PARS_F + WET_PARS)
+      .replace('#include <common>', (terrain ? '#define SURF_TERRAIN\n' + (ice ? '#define ICE_TERRAIN\n' : '') : '#define WET_GLOSS\n#define WET_PUDDLE\n') + '#include <common>\n' + PARS_F + WET_PARS)
       .replace('#include <roughnessmap_fragment>', WET_ROUGH)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + DETAIL_F)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + DETAIL_F + SNOW_F)
       .replace('#include <opaque_fragment>', UNDER_F + '\n#include <opaque_fragment>');
     addSky(sh, 1, 0);
   };
-  material.customProgramCacheKey = () => 'surf16' + (terrain ? 'T' : 'B');
+  material.customProgramCacheKey = () => 'surf17' + (terrain ? 'T' : 'B') + (ice ? 'I' : '');
   return material;
 }
 
@@ -519,12 +570,12 @@ export function patchModel(material, { sway: k = 0, sat = 1, rock = false, post 
       .replace('#include <roughnessmap_fragment>', WET_ROUGH)
       .replace(
         '#include <color_fragment>',
-        '#include <color_fragment>' + (sat !== 1 ? `\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${sat.toFixed(3)});` : '') + tone + (rock ? ROCK_DETAIL_F : '')
+        '#include <color_fragment>' + (sat !== 1 ? `\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${sat.toFixed(3)});` : '') + tone + (rock ? ROCK_DETAIL_F : '') + SNOW_MODEL_F
       )
       // листва просвечивает: теневая сторона кроны не чёрная, а тёплая от солнца (сильнее всего — когда оно низко)
       .replace('#include <opaque_fragment>', 'vec3 nGeo = normalize(cross(dFdx(vWp), dFdy(vWp)));\n' + (k ? LEAF_F : '') + UNDER_F + '\n#include <opaque_fragment>');
   };
-  material.customProgramCacheKey = () => 'model8' + k + '|' + sat + (rock ? 'R' : '') + (post ? '|' + post.map((v) => v.toFixed(4)).join(',') : '');
+  material.customProgramCacheKey = () => 'model9' + k + '|' + sat + (rock ? 'R' : '') + (post ? '|' + post.map((v) => v.toFixed(4)).join(',') : '');
   return material;
 }
 
